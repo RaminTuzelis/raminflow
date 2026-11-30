@@ -71,8 +71,16 @@ function AddedOrderItemRow({
   item,
   index,
   onRemove,
+  onUpdate,
   disabled,
 }: AddedOrderItemRowProps) {
+  function handleEditSubmit(event: SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
+
+    const formData = new FormData(event.currentTarget);
+    const name = String(formData.get("itemName")).trim();
+    onUpdate(item.clientId, { ...item, name });
+  }
   return (
     <li className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1 px-4 py-3 md:grid-cols-[auto_minmax(0,1fr)_5rem_4rem_4rem_auto] md:gap-x-4">
       <span className="text-sm tabular-nums text-muted-foreground">
@@ -108,17 +116,21 @@ function AddedOrderItemRow({
               <DialogTitle>Edit item</DialogTitle>
               <DialogDescription>{item.name}</DialogDescription>
             </DialogHeader>
-            <Field>
-              <FieldLabel htmlFor={`edit-item-name-${item.clientId}`}>
-                Item name
-              </FieldLabel>
-              <Input
-                id={`edit-item-name-${item.clientId}`}
-                name="itemName"
-                defaultValue={item.name}
-                required
-              />
-            </Field>
+
+            <form onSubmit={handleEditSubmit}>
+              <Field>
+                <FieldLabel htmlFor={`edit-item-name-${item.clientId}`}>
+                  Item name
+                </FieldLabel>
+                <Input
+                  id={`edit-item-name-${item.clientId}`}
+                  name="itemName"
+                  defaultValue={item.name}
+                  required
+                />
+              </Field>
+              <Button type="submit">Save</Button>
+            </form>
           </DialogContent>
         </Dialog>
         <Button
