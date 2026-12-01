@@ -9,7 +9,7 @@ import type {
   MaterialType,
   UnitType,
 } from "@/types/order";
-import { unitLabels } from "@/lib/order-display";
+import { unitLabels, unitOptionLabels } from "@/lib/order-display";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -33,15 +33,25 @@ import {
   PlusIcon,
   Trash2Icon,
   ArrowRightIcon,
-  CircleCheckIcon,
   FileSpreadsheetIcon,
   LoaderCircleIcon,
+  PencilIcon,
   TriangleAlertIcon,
 } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { AddOrderItemForm } from "@/components/add-order-item-form";
 import { OrderImportPreview } from "@/components/order-import-preview";
+import { OrderItemQuantityInput } from "@/components/order-item-quantity-input";
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { POSTGRES_INTEGER_MAX } from "@/lib/order-constants";
 import {
   IMPORT_NAME_REQUIRED,
   IMPORT_QUANTITY_INVALID,
@@ -52,8 +62,30 @@ import {
   readOrderWorkbook,
   UnsupportedOrderWorkbookError,
 } from "@/lib/read-order-workbook";
-import { isThicknessOption } from "@/lib/order-options";
+import {
+  isMaterialType,
+  isThicknessOption,
+  isUnitType,
+  materialOptions,
+  thicknessOptions,
+  unitOptions,
+} from "@/lib/order-options";
 import { toast } from "sonner";
+
+const unitItems = unitOptions.map((unit) => ({
+  value: unit,
+  label: unitOptionLabels[unit],
+}));
+
+const materialItems = materialOptions.map((material) => ({
+  value: material,
+  label: material,
+}));
+
+const thicknessItems = thicknessOptions.map((thickness) => ({
+  value: String(thickness),
+  label: `${thickness} mm`,
+}));
 
 type DraftListItem = OrderItemDraft & {
   clientId: string;
@@ -74,12 +106,52 @@ function AddedOrderItemRow({
   onUpdate,
   disabled,
 }: AddedOrderItemRowProps) {
+  const [nameError, setNameError] = useState("");
+  const [detailsError, setDetailsError] = useState("");
+  const [isEditOpen, setIsEditOpen] = useState(false);
+  const [editQuantity, setEditQuantity] = useState(item.quantity);
+  const fieldId = `draft-item-${item.clientId}`;
+
   function handleEditSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
 
     const formData = new FormData(event.currentTarget);
-    const name = String(formData.get("itemName")).trim();
-    onUpdate(item.clientId, { ...item, name });
+    const name = String(formData.get("itemName") ?? "").trim();
+    if (!name) {
+      setNameError("Item name is required.");
+      return;
+    }
+
+    const quantity = Number(formData.get("quantity"));
+    if (
+      !Number.isInteger(quantity) ||
+      quantity < 1 ||
+      quantity > POSTGRES_INTEGER_MAX
+    ) {
+      setDetailsError("Enter a valid whole number for quantity.");
+      return;
+    }
+
+    const unit = String(formData.get("unit") ?? "");
+    const materialType = String(formData.get("materialType") ?? "");
+    const thicknessMm = Number(formData.get("thicknessMm"));
+    if (
+      !isUnitType(unit) ||
+      !isMaterialType(materialType) ||
+      !isThicknessOption(thicknessMm)
+    ) {
+      setDetailsError("Select a valid unit, material and thickness.");
+      return;
+    }
+
+    onUpdate(item.clientId, {
+      name,
+      quantity,
+      unit,
+      materialType,
+      thicknessMm,
+    });
+    setIsEditOpen(false);
   }
   return (
     <li className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1 px-4 py-3 md:grid-cols-[auto_minmax(0,1fr)_5rem_4rem_4rem_auto] md:gap-x-4">
@@ -98,7 +170,17 @@ function AddedOrderItemRow({
         <span className="whitespace-nowrap">{item.thicknessMm} mm</span>
       </div>
       <div className="col-span-2 flex justify-end gap-2 md:col-span-1">
-        <Dialog>
+        <Dialog
+          open={isEditOpen}
+          onOpenChange={(open) => {
+            setIsEditOpen(open);
+            if (open) {
+              setNameError("");
+              setDetailsError("");
+              setEditQuantity(item.quantity);
+            }
+          }}
+        >
           <DialogTrigger
             render={
               <Button
@@ -109,27 +191,137 @@ function AddedOrderItemRow({
               />
             }
           >
+            <PencilIcon aria-hidden="true" data-icon="inline-start" />
             Edit
           </DialogTrigger>
-          <DialogContent>
+          <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-md sm:p-5">
             <DialogHeader>
               <DialogTitle>Edit item</DialogTitle>
-              <DialogDescription>{item.name}</DialogDescription>
             </DialogHeader>
 
-            <form onSubmit={handleEditSubmit}>
+            <form
+              onSubmit={handleEditSubmit}
+              onChange={() => setDetailsError("")}
+              className="space-y-4"
+            >
               <Field>
-                <FieldLabel htmlFor={`edit-item-name-${item.clientId}`}>
-                  Item name
-                </FieldLabel>
+                <FieldLabel htmlFor={`${fieldId}-name`}>Item name</FieldLabel>
                 <Input
-                  id={`edit-item-name-${item.clientId}`}
+                  id={`${fieldId}-name`}
+                  onChange={() => setNameError("")}
                   name="itemName"
                   defaultValue={item.name}
+                  aria-invalid={Boolean(nameError)}
+                  aria-describedby={
+                    nameError ? `${fieldId}-name-error` : undefined
+                  }
                   required
                 />
+                {nameError && (
+                  <FieldError id={`${fieldId}-name-error`}>
+                    {nameError}
+                  </FieldError>
+                )}
               </Field>
-              <Button type="submit">Save</Button>
+              <div className="grid gap-4 min-[420px]:grid-cols-2">
+                <Field>
+                  <FieldLabel htmlFor={`${fieldId}-quantity`}>
+                    Quantity
+                  </FieldLabel>
+                  <OrderItemQuantityInput
+                    id={`${fieldId}-quantity`}
+                    quantity={editQuantity}
+                    setQuantity={setEditQuantity}
+                  />
+                </Field>
+                <Field>
+                  <FieldLabel htmlFor={`${fieldId}-unit`}>Unit</FieldLabel>
+                  <Select
+                    items={unitItems}
+                    name="unit"
+                    defaultValue={item.unit}
+                    required
+                  >
+                    <SelectTrigger id={`${fieldId}-unit`} className="w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectGroup>
+                        {unitItems.map(({ value, label }) => (
+                          <SelectItem key={value} value={value}>
+                            {label}
+                          </SelectItem>
+                        ))}
+                      </SelectGroup>
+                    </SelectContent>
+                  </Select>
+                </Field>
+                <Field>
+                  <FieldLabel htmlFor={`${fieldId}-material`}>
+                    Material
+                  </FieldLabel>
+                  <Select
+                    items={materialItems}
+                    name="materialType"
+                    defaultValue={item.materialType}
+                    required
+                  >
+                    <SelectTrigger
+                      id={`${fieldId}-material`}
+                      className="w-full"
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectGroup>
+                        {materialItems.map(({ value, label }) => (
+                          <SelectItem key={value} value={value}>
+                            {label}
+                          </SelectItem>
+                        ))}
+                      </SelectGroup>
+                    </SelectContent>
+                  </Select>
+                </Field>
+                <Field>
+                  <FieldLabel htmlFor={`${fieldId}-thickness`}>
+                    Thickness
+                  </FieldLabel>
+                  <Select
+                    items={thicknessItems}
+                    name="thicknessMm"
+                    defaultValue={String(item.thicknessMm)}
+                    required
+                  >
+                    <SelectTrigger
+                      id={`${fieldId}-thickness`}
+                      className="w-full"
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectGroup>
+                        {thicknessItems.map(({ value, label }) => (
+                          <SelectItem key={value} value={value}>
+                            {label}
+                          </SelectItem>
+                        ))}
+                      </SelectGroup>
+                    </SelectContent>
+                  </Select>
+                </Field>
+              </div>
+              {detailsError && <FieldError>{detailsError}</FieldError>}
+              <DialogFooter className="sm:-mx-5 sm:-mb-5">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setIsEditOpen(false)}
+                >
+                  Cancel
+                </Button>
+                <Button type="submit">Save</Button>
+              </DialogFooter>
             </form>
           </DialogContent>
         </Dialog>
@@ -201,7 +393,6 @@ const MAX_IMPORT_FILE_SIZE_BYTES = 5 * 1024 * 1024;
 export function CreateOrderForm() {
   const [items, setItems] = useState<DraftListItem[]>([]);
   const [formError, setFormError] = useState("");
-  const [successMessage, setSuccessMessage] = useState("");
   const [importError, setImportError] = useState("");
   const [isReadingWorkbook, setIsReadingWorkbook] = useState(false);
   const [importFileName, setImportFileName] = useState("");
@@ -216,7 +407,10 @@ export function CreateOrderForm() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isImportConfirmationOpen, setIsImportConfirmationOpen] =
     useState(false);
-  const [createdOrderId, setCreatedOrderId] = useState("");
+  const [lastCreatedOrder, setLastCreatedOrder] = useState<{
+    id: string;
+    orderNumber: string;
+  } | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const reviewImportButtonRef = useRef<HTMLButtonElement>(null);
   const [itemFormResetKey, setItemFormResetKey] = useState(0);
@@ -337,8 +531,6 @@ export function CreateOrderForm() {
 
     setItems((currentItems) => [...currentItems, newItem]);
     setFormError("");
-    setSuccessMessage("");
-    setCreatedOrderId("");
   }
 
   function clearImportPreview() {
@@ -383,8 +575,6 @@ export function CreateOrderForm() {
     setItems((currentItems) =>
       currentItems.filter((item) => item.clientId !== clientId),
     );
-    setSuccessMessage("");
-    setCreatedOrderId("");
   }
 
   function handleUpdateItem(clientId: string, updatedItem: OrderItemDraft) {
@@ -419,7 +609,6 @@ export function CreateOrderForm() {
 
     if (items.length === 0) {
       setFormError("Add at least one order item before saving.");
-      setSuccessMessage("");
       return;
     }
 
@@ -466,20 +655,17 @@ export function CreateOrderForm() {
       const createdOrder = await createOrderDraft(draftOrder);
 
       if (!createdOrder.success) {
-        setSuccessMessage("");
         setFormError(createdOrder.error);
         return;
       }
       setFormError("");
-      setCreatedOrderId(createdOrder.order.id);
-      setSuccessMessage(`Order ${createdOrder.order.orderNumber} created.`);
+      setLastCreatedOrder(createdOrder.order);
+      toast.success(`Order ${createdOrder.order.orderNumber} created.`);
       formRef.current?.reset();
       setItemFormResetKey((currentKey) => currentKey + 1);
       setItems([]);
       clearImportPreview();
     } catch (error) {
-      setSuccessMessage("");
-
       if (error instanceof Error) {
         setFormError(error.message);
         return;
@@ -523,11 +709,7 @@ export function CreateOrderForm() {
 
   return (
     <div
-      onChange={() => {
-        setSuccessMessage("");
-        setCreatedOrderId("");
-        setFormError("");
-      }}
+      onChange={() => setFormError("")}
       className="mt-8 space-y-8 rounded-lg border border-border bg-card p-4 sm:p-6"
     >
       <form id="create-order-form" ref={formRef} onSubmit={handleSubmit}>
@@ -701,50 +883,28 @@ export function CreateOrderForm() {
       {formError && (
         <FieldError id="create-order-error">{formError}</FieldError>
       )}
-      {successMessage && (
-        <div
-          role="status"
-          className="flex flex-col gap-3 rounded-lg border border-success/40 bg-success/10 p-3 text-sm text-success sm:flex-row sm:items-center sm:justify-between"
-        >
-          <div className="flex items-center gap-2">
-            <CircleCheckIcon aria-hidden="true" className="size-4 shrink-0" />
-            <p>{successMessage}</p>
-          </div>
-
-          {createdOrderId && (
-            <Link
-              href={`/orders/${createdOrderId}`}
-              className={buttonVariants({
-                variant: "success",
-                size: "sm",
-              })}
-            >
-              View order
-              <ArrowRightIcon aria-hidden="true" data-icon="inline-end" />
-            </Link>
-          )}
-        </div>
-      )}
       <div className="flex flex-col gap-4 border-t border-border pt-6 sm:flex-row sm:items-center sm:justify-between">
-        <p className="text-sm text-muted-foreground">
-          {successMessage
-            ? "The order was created successfully."
-            : items.length === 0
+        {lastCreatedOrder ? (
+          <Link
+            href={`/orders/${lastCreatedOrder.id}`}
+            className={buttonVariants({ variant: "outline", size: "lg" })}
+          >
+            View order {lastCreatedOrder.orderNumber}
+            <ArrowRightIcon aria-hidden="true" data-icon="inline-end" />
+          </Link>
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            {items.length === 0
               ? "Add at least one order item before creating the order."
               : "Review the details before creating the order."}
-        </p>
+          </p>
+        )}
 
         <Button
           form="create-order-form"
           type="submit"
           size="lg"
-          variant={successMessage ? "success" : "default"}
-          disabled={
-            Boolean(successMessage) ||
-            isSubmitting ||
-            isReadingWorkbook ||
-            items.length === 0
-          }
+          disabled={isSubmitting || isReadingWorkbook || items.length === 0}
           aria-busy={isSubmitting}
           className="w-full sm:w-auto"
         >
@@ -756,11 +916,6 @@ export function CreateOrderForm() {
                 className="animate-spin"
               />
               Creating...
-            </>
-          ) : successMessage ? (
-            <>
-              <CircleCheckIcon aria-hidden="true" data-icon="inline-start" />
-              Order created
             </>
           ) : (
             <>

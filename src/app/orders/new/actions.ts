@@ -2,6 +2,7 @@
 
 import { eq, sql } from "drizzle-orm";
 import type { OrderDraft } from "@/types/order";
+import { POSTGRES_INTEGER_MAX } from "@/lib/order-constants";
 import {
   isMaterialType,
   isThicknessOption,
@@ -71,7 +72,6 @@ export async function createOrderDraft(
   }
 
   const today = new Date().toISOString().slice(0, 10);
-  const POSTGRES_INTEGER_MAX = 2_147_483_647;
 
   if (draftOrder.deadline < today) {
     return {

@@ -8,12 +8,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupButton,
-  InputGroupInput,
-} from "@/components/ui/input-group";
+import { OrderItemQuantityInput } from "@/components/order-item-quantity-input";
 import {
   Field,
   FieldGroup,
@@ -30,7 +25,7 @@ import {
 } from "@/lib/order-options";
 import type { MaterialType, UnitType } from "@/types/order";
 import { unitOptionLabels } from "@/lib/order-display";
-import { PlusIcon, MinusIcon } from "lucide-react";
+import { PlusIcon } from "lucide-react";
 import { useRef, useState } from "react";
 import type { SubmitEvent } from "react";
 import type { OrderItemDraft } from "@/types/order";
@@ -102,50 +97,11 @@ export function AddOrderItemForm({ onAdd, disabled }: AddOrderItemFormProps) {
           <Field>
             <FieldLabel htmlFor="quantity">Quantity</FieldLabel>
 
-            <InputGroup>
-              <InputGroupAddon>
-                <InputGroupButton
-                  type="button"
-                  aria-label="Decrease quantity"
-                  disabled={quantity === 1}
-                  onClick={() => {
-                    setQuantity((currentQuantity) =>
-                      Math.max(1, currentQuantity - 1),
-                    );
-                  }}
-                >
-                  <MinusIcon aria-hidden="true" />
-                </InputGroupButton>
-              </InputGroupAddon>
-
-              <InputGroupInput
-                value={quantity}
-                onChange={(event) => {
-                  const nextQuantity = event.currentTarget.valueAsNumber;
-
-                  if (!Number.isNaN(nextQuantity)) {
-                    setQuantity(Math.max(1, nextQuantity));
-                  }
-                }}
-                className="text-center [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-                id="quantity"
-                name="quantity"
-                type="number"
-                min={1}
-                required
-              />
-              <InputGroupAddon align="inline-end">
-                <InputGroupButton
-                  type="button"
-                  aria-label="Increase quantity"
-                  onClick={() => {
-                    setQuantity((currentQuantity) => currentQuantity + 1);
-                  }}
-                >
-                  <PlusIcon aria-hidden="true" />
-                </InputGroupButton>
-              </InputGroupAddon>
-            </InputGroup>
+            <OrderItemQuantityInput
+              id="quantity"
+              quantity={quantity}
+              setQuantity={setQuantity}
+            />
           </Field>
 
           <Field>
