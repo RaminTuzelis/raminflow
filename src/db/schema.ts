@@ -60,6 +60,16 @@ export const orderItems = pgTable("order_items", {
   thicknessMm: integer("thickness_mm").notNull(),
 });
 
+export const orderAttachments = pgTable("order_attachments", {
+  id: serial("id").primaryKey(),
+  orderId: integer("order_id")
+    .notNull()
+    .references(() => orders.id, { onDelete: "cascade" }),
+  originalFilename: text("original_filename").notNull(),
+  sizeBytes: integer("size_bytes").notNull(),
+  storageKey: text("storage_key").notNull().unique(),
+});
+
 export const orderStatusHistory = pgTable("order_status_history", {
   id: serial("id").primaryKey(),
   orderId: integer("order_id")
