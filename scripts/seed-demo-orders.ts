@@ -477,7 +477,7 @@ function deadlineFromToday(offsetDays: number) {
   return deadline;
 }
 
-async function seedDemoOrders() {
+async function seedDemoOrders(selectedOrders: DemoOrder[]) {
   const existingOrderCount = await db.$count(orders);
 
   if (existingOrderCount > 0) {
@@ -500,16 +500,16 @@ async function seedDemoOrders() {
       .insert(orderNumberCounters)
       .values({
         year,
-        nextNumber: demoOrders.length + 1,
+        nextNumber: selectedOrders.length + 1,
       })
       .onConflictDoUpdate({
         target: orderNumberCounters.year,
         set: {
-          nextNumber: sql`greatest(${orderNumberCounters.nextNumber}, ${demoOrders.length + 1})`,
+          nextNumber: sql`greatest(${orderNumberCounters.nextNumber}, ${selectedOrders.length + 1})`,
         },
       });
 
-    for (const [index, demoOrder] of demoOrders.entries()) {
+    for (const [index, demoOrder] of selectedOrders.entries()) {
       const orderNumber = formatOrderNumber(year, index + 1);
 
       const [createdOrder] = await tx
@@ -548,12 +548,22 @@ async function seedDemoOrders() {
     }
   });
 
-  console.log(`Created ${demoOrders.length} demo orders.`);
+  console.log(`Created ${selectedOrders.length} demo orders.`);
 }
 
 async function main() {
   try {
-    await seedDemoOrders();
+    const [orderLimit] = process.argv.slice(2);
+    const count =
+      orderLimit === undefined ? demoOrders.length : Number(orderLimit);
+
+    if (!Number.isInteger(count) || count < 1 || count > demoOrders.length) {
+      throw new Error(
+        `Choose a demo order count from 1 to ${demoOrders.length}.`,
+      );
+    }
+
+    await seedDemoOrders(demoOrders.slice(0, count));
   } finally {
     await queryClient.end();
   }

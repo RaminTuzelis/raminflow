@@ -6,7 +6,7 @@ RaminFlow is a production-order management learning prototype built with Next.js
 
 The application includes credentials login, required temporary-password replacement, role-based order access, administrator-managed users, order/item creation and editing, yearly order numbers, search/status filters, pagination and status history with the acting user.
 
-Create Order reads the first sheet of `.xlsx` or Excel 2003 XML (`.xls`) files up to 5 MiB in the browser. Convert older binary `.xls` files to `.xlsx` before importing. Review the rows, correct any errors, optionally fill blank materials and thicknesses with defaults, then append ready items to the draft. Review the combined Added items list before saving the order. [Synthetic examples](docs/import-samples) are available for local testing.
+Create Order reads the first sheet of `.xlsx` or Excel 2003 XML (`.xls`) files up to 5 MiB in the browser. Convert older binary `.xls` files to `.xlsx` before importing. Review the rows, correct any errors, optionally fill blank materials and thicknesses with defaults, then append ready items to the draft. Review the combined Added items list before saving the order. [Synthetic examples](excel-test/) are available for local testing.
 
 This is a local learning prototype. A company pilot requires separately approved private data, infrastructure and deployment arrangements.
 
@@ -26,11 +26,11 @@ For a **new, empty local database**, run:
 docker compose up -d postgres
 npx drizzle-kit migrate
 npm run db:seed:admin
-npm run db:seed:demo
+npm run db:seed:demo -- 20
 npm run dev
 ```
 
-Open [localhost:3000](http://localhost:3000) and sign in with the administrator credentials configured in `.env`. The new administrator must change the temporary password. The optional demo seed defines 50 orders and 101 items and skips insertion if any orders already exist; the administrator seed skips an existing matching email.
+Open [localhost:3000](http://localhost:3000) and sign in with the administrator credentials configured in `.env`. The new administrator must change the temporary password. The optional demo seed creates 50 orders and 101 items by default, or accepts a smaller order count such as `npm run db:seed:demo -- 20`. It skips insertion if orders already exist. The administrator seed skips an existing matching email.
 
 ### Existing Databases On Another Computer
 
@@ -49,7 +49,7 @@ Migrations `0006` and `0008` add required creator/actor foreign keys without a h
 | `src/lib/`        | Permissions, current user, domain options, pure helpers and tests |
 | `drizzle/`        | Committed SQL migrations and generated metadata                   |
 | `scripts/`        | Synthetic administrator and order seeds                           |
-| `docs/`           | Synthetic workbook fixtures and editable diagrams                 |
+| `excel-test/`     | Synthetic `.xlsx` and Excel 2003 XML fixtures                     |
 
 Order creation collects manual and imported items in `src/components/create-order-form.tsx` and calls `src/app/orders/new/actions.ts` for authorization, validation and transactional persistence.
 
