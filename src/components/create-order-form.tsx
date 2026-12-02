@@ -71,6 +71,7 @@ import {
   unitOptions,
 } from "@/lib/order-options";
 import { toast } from "sonner";
+import { cn } from "@/lib/utils";
 
 const unitItems = unitOptions.map((unit) => ({
   value: unit,
@@ -110,31 +111,28 @@ function AddedOrderItemRow({
   const [detailsError, setDetailsError] = useState("");
   const [isEditOpen, setIsEditOpen] = useState(false);
   const [editQuantity, setEditQuantity] = useState(item.quantity);
+  const [editValues, setEditValues] = useState(item);
   const fieldId = `draft-item-${item.clientId}`;
 
   function handleEditSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
 
-    const formData = new FormData(event.currentTarget);
-    const name = String(formData.get("itemName") ?? "").trim();
+    const name = editValues.name.trim();
     if (!name) {
       setNameError("Item name is required.");
       return;
     }
 
-    const quantity = Number(formData.get("quantity"));
     if (
-      !Number.isInteger(quantity) ||
-      quantity < 1 ||
-      quantity > POSTGRES_INTEGER_MAX
+      !Number.isInteger(editQuantity) ||
+      editQuantity < 1 ||
+      editQuantity > POSTGRES_INTEGER_MAX
     ) {
       setDetailsError("Enter a valid whole number for quantity.");
       return;
     }
 
-    const unit = String(formData.get("unit") ?? "");
-    const materialType = String(formData.get("materialType") ?? "");
-    const thicknessMm = Number(formData.get("thicknessMm"));
+    const { unit, materialType, thicknessMm } = editValues;
     if (
       !isUnitType(unit) ||
       !isMaterialType(materialType) ||
@@ -146,7 +144,7 @@ function AddedOrderItemRow({
 
     onUpdate(item.clientId, {
       name,
-      quantity,
+      quantity: editQuantity,
       unit,
       materialType,
       thicknessMm,
@@ -178,6 +176,7 @@ function AddedOrderItemRow({
               setNameError("");
               setDetailsError("");
               setEditQuantity(item.quantity);
+              setEditValues(item);
             }
           }}
         >
@@ -208,9 +207,13 @@ function AddedOrderItemRow({
                 <FieldLabel htmlFor={`${fieldId}-name`}>Item name</FieldLabel>
                 <Input
                   id={`${fieldId}-name`}
-                  onChange={() => setNameError("")}
+                  onChange={(event) => {
+                    const name = event.currentTarget.value;
+                    setEditValues((current) => ({ ...current, name }));
+                    setNameError("");
+                  }}
                   name="itemName"
-                  defaultValue={item.name}
+                  value={editValues.name}
                   aria-invalid={Boolean(nameError)}
                   aria-describedby={
                     nameError ? `${fieldId}-name-error` : undefined
@@ -239,7 +242,12 @@ function AddedOrderItemRow({
                   <Select
                     items={unitItems}
                     name="unit"
-                    defaultValue={item.unit}
+                    value={editValues.unit}
+                    onValueChange={(unit) => {
+                      if (unit !== null) {
+                        setEditValues((current) => ({ ...current, unit }));
+                      }
+                    }}
                     required
                   >
                     <SelectTrigger id={`${fieldId}-unit`} className="w-full">
@@ -263,7 +271,15 @@ function AddedOrderItemRow({
                   <Select
                     items={materialItems}
                     name="materialType"
-                    defaultValue={item.materialType}
+                    value={editValues.materialType}
+                    onValueChange={(materialType) => {
+                      if (materialType !== null) {
+                        setEditValues((current) => ({
+                          ...current,
+                          materialType,
+                        }));
+                      }
+                    }}
                     required
                   >
                     <SelectTrigger
@@ -290,7 +306,15 @@ function AddedOrderItemRow({
                   <Select
                     items={thicknessItems}
                     name="thicknessMm"
-                    defaultValue={String(item.thicknessMm)}
+                    value={String(editValues.thicknessMm)}
+                    onValueChange={(thickness) => {
+                      if (thickness !== null) {
+                        setEditValues((current) => ({
+                          ...current,
+                          thicknessMm: Number(thickness),
+                        }));
+                      }
+                    }}
                     required
                   >
                     <SelectTrigger
@@ -530,6 +554,7 @@ export function CreateOrderForm() {
     };
 
     setItems((currentItems) => [...currentItems, newItem]);
+    setLastCreatedOrder(null);
     setFormError("");
   }
 
@@ -556,6 +581,7 @@ export function CreateOrderForm() {
     }));
 
     setItems((currentItems) => [...currentItems, ...importedItems]);
+    setLastCreatedOrder(null);
 
     const addedCount = importedItems.length;
     const itemLabel = addedCount === 1 ? "item" : "items";
@@ -709,7 +735,10 @@ export function CreateOrderForm() {
 
   return (
     <div
-      onChange={() => setFormError("")}
+      onChange={() => {
+        setFormError("");
+        setLastCreatedOrder(null);
+      }}
       className="mt-8 space-y-8 rounded-lg border border-border bg-card p-4 sm:p-6"
     >
       <form id="create-order-form" ref={formRef} onSubmit={handleSubmit}>
@@ -887,7 +916,10 @@ export function CreateOrderForm() {
         {lastCreatedOrder ? (
           <Link
             href={`/orders/${lastCreatedOrder.id}`}
-            className={buttonVariants({ variant: "outline", size: "lg" })}
+            className={cn(
+              buttonVariants({ variant: "success", size: "lg" }),
+              "w-full sm:ml-auto sm:w-auto",
+            )}
           >
             View order {lastCreatedOrder.orderNumber}
             <ArrowRightIcon aria-hidden="true" data-icon="inline-end" />
@@ -900,30 +932,32 @@ export function CreateOrderForm() {
           </p>
         )}
 
-        <Button
-          form="create-order-form"
-          type="submit"
-          size="lg"
-          disabled={isSubmitting || isReadingWorkbook || items.length === 0}
-          aria-busy={isSubmitting}
-          className="w-full sm:w-auto"
-        >
-          {isSubmitting ? (
-            <>
-              <LoaderCircleIcon
-                aria-hidden="true"
-                data-icon="inline-start"
-                className="animate-spin"
-              />
-              Creating...
-            </>
-          ) : (
-            <>
-              <PlusIcon aria-hidden="true" data-icon="inline-start" />
-              Create order
-            </>
-          )}
-        </Button>
+        {!lastCreatedOrder && (
+          <Button
+            form="create-order-form"
+            type="submit"
+            size="lg"
+            disabled={isSubmitting || isReadingWorkbook || items.length === 0}
+            aria-busy={isSubmitting}
+            className="w-full sm:w-auto"
+          >
+            {isSubmitting ? (
+              <>
+                <LoaderCircleIcon
+                  aria-hidden="true"
+                  data-icon="inline-start"
+                  className="animate-spin"
+                />
+                Creating...
+              </>
+            ) : (
+              <>
+                <PlusIcon aria-hidden="true" data-icon="inline-start" />
+                Create order
+              </>
+            )}
+          </Button>
+        )}
         <Dialog
           open={isImportConfirmationOpen}
           onOpenChange={setIsImportConfirmationOpen}
