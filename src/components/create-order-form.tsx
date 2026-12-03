@@ -59,6 +59,7 @@ const MAX_IMPORT_FILE_SIZE_BYTES = 5 * 1024 * 1024;
 
 export function CreateOrderForm() {
   const [items, setItems] = useState<DraftListItem[]>([]);
+  const [attachmentFiles, setAttachmentFiles] = useState<File[]>([]);
   const [formError, setFormError] = useState("");
   const [importError, setImportError] = useState("");
   const [isReadingWorkbook, setIsReadingWorkbook] = useState(false);
@@ -83,6 +84,7 @@ export function CreateOrderForm() {
   const [itemFormResetKey, setItemFormResetKey] = useState(0);
   const todayDateInputValue = new Date().toISOString().slice(0, 10);
   const importFileRef = useRef<HTMLInputElement>(null);
+  const attachmentInputRef = useRef<HTMLInputElement>(null);
 
   function handleImportThicknessChange(
     rowNumber: number,
@@ -243,6 +245,12 @@ export function CreateOrderForm() {
   function handleRemoveItem(clientId: string) {
     setItems((currentItems) =>
       currentItems.filter((item) => item.clientId !== clientId),
+    );
+  }
+
+  function handleRemoveAttachment(indexToRemove: number) {
+    setAttachmentFiles((currentFiles) =>
+      currentFiles.filter((_, index) => index !== indexToRemove),
     );
   }
 
@@ -423,6 +431,62 @@ export function CreateOrderForm() {
         </FieldSet>
       </form>
       <Field>
+        <FieldLabel htmlFor="attachmentFiles">Attachments</FieldLabel>
+        <Button
+          type="button"
+          variant="outline"
+          disabled={isSubmitting}
+          onClick={() => attachmentInputRef.current?.click()}
+        >
+          Choose files
+        </Button>
+        <Input
+          type="file"
+          id="attachmentFiles"
+          multiple
+          onChange={(event) => {
+            const selectedFiles = Array.from(event.currentTarget.files ?? []);
+
+            setAttachmentFiles((currentFiles) => {
+              const nextFiles = [...currentFiles];
+
+              for (const file of selectedFiles) {
+                const alreadyAdded = nextFiles.some(
+                  (existing) =>
+                    existing.name === file.name &&
+                    existing.size === file.size &&
+                    existing.lastModified === file.lastModified,
+                );
+
+                if (!alreadyAdded) {
+                  nextFiles.push(file);
+                }
+              }
+
+              return nextFiles;
+            });
+
+            event.currentTarget.value = "";
+          }}
+          ref={attachmentInputRef}
+          hidden
+          disabled={isSubmitting}
+        />
+        <ul>
+          {attachmentFiles.map((file, index) => (
+            <li key={index}>
+              {file.name}{" "}
+              <Button
+                type="button"
+                onClick={() => handleRemoveAttachment(index)}
+              >
+                Remove
+              </Button>
+            </li>
+          ))}
+        </ul>
+      </Field>
+      <Field>
         <div className="flex min-w-0 flex-col gap-4 rounded-xl border border-success/25 bg-success/5 p-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex min-w-0 items-start gap-3">
             <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-success/10 text-success">
@@ -552,6 +616,7 @@ export function CreateOrderForm() {
         onUpdate={handleUpdateItem}
         disabled={isSubmitting}
       />
+
       {formError && (
         <FieldError id="create-order-error">{formError}</FieldError>
       )}
