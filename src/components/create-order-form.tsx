@@ -31,8 +31,10 @@ import {
   PlusIcon,
   ArrowRightIcon,
   FileSpreadsheetIcon,
+  PaperclipIcon,
   LoaderCircleIcon,
   TriangleAlertIcon,
+  Trash2Icon,
 } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { AddOrderItemForm } from "@/components/add-order-item-form";
@@ -41,6 +43,7 @@ import {
   type DraftListItem,
 } from "@/components/added-order-items-section";
 import { OrderImportPreview } from "@/components/order-import-preview";
+import { MAX_ORDER_ATTACHMENT_BYTES } from "@/lib/order-constants";
 import {
   IMPORT_NAME_REQUIRED,
   IMPORT_QUANTITY_INVALID,
@@ -60,6 +63,7 @@ const MAX_IMPORT_FILE_SIZE_BYTES = 5 * 1024 * 1024;
 export function CreateOrderForm() {
   const [items, setItems] = useState<DraftListItem[]>([]);
   const [attachmentFiles, setAttachmentFiles] = useState<File[]>([]);
+  const [attachmentError, setAttachmentError] = useState("");
   const [formError, setFormError] = useState("");
   const [importError, setImportError] = useState("");
   const [isReadingWorkbook, setIsReadingWorkbook] = useState(false);
@@ -252,6 +256,7 @@ export function CreateOrderForm() {
     setAttachmentFiles((currentFiles) =>
       currentFiles.filter((_, index) => index !== indexToRemove),
     );
+    setAttachmentError("");
   }
 
   function handleUpdateItem(clientId: string, updatedItem: OrderItemDraft) {
@@ -281,6 +286,13 @@ export function CreateOrderForm() {
     event.preventDefault();
 
     if (isReadingWorkbook || isSubmitting) {
+      return;
+    }
+
+    if (attachmentFiles.length > 0) {
+      setFormError(
+        "Attachment upload is still in development. Remove the selected files to create the order.",
+      );
       return;
     }
 
@@ -431,56 +443,89 @@ export function CreateOrderForm() {
         </FieldSet>
       </form>
       <Field>
-        <FieldLabel htmlFor="attachmentFiles">Attachments</FieldLabel>
-        <Button
-          type="button"
-          variant="outline"
-          disabled={isSubmitting}
-          onClick={() => attachmentInputRef.current?.click()}
-        >
-          Choose files
-        </Button>
+        <div className="flex flex-col gap-3 rounded-xl border border-primary/25 bg-primary/5 p-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-3">
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+              <PaperclipIcon className="size-5" aria-hidden="true" />
+            </span>
+            <div className="min-w-0 space-y-1">
+              <FieldLabel htmlFor="attachmentFiles">Attachments</FieldLabel>
+              <p
+                id="attachmentFilesHelp"
+                className="text-xs text-muted-foreground"
+              >
+                Up to {MAX_ORDER_ATTACHMENT_BYTES / 1_000_000} MB total
+              </p>
+            </div>
+          </div>
+          <Button
+            type="button"
+            variant="ghost"
+            className="border-primary/40 bg-primary/10 text-primary hover:border-primary/60 hover:bg-primary/20 hover:text-primary dark:hover:bg-primary/20"
+            disabled={isSubmitting}
+            aria-describedby="attachmentFilesHelp"
+            onClick={() => attachmentInputRef.current?.click()}
+          >
+            Choose files
+          </Button>
+        </div>
         <Input
           type="file"
           id="attachmentFiles"
           multiple
           onChange={(event) => {
             const selectedFiles = Array.from(event.currentTarget.files ?? []);
+            const nextFiles = [...attachmentFiles];
 
-            setAttachmentFiles((currentFiles) => {
-              const nextFiles = [...currentFiles];
+            for (const file of selectedFiles) {
+              const alreadyAdded = nextFiles.some(
+                (existing) =>
+                  existing.name === file.name &&
+                  existing.size === file.size &&
+                  existing.lastModified === file.lastModified,
+              );
 
-              for (const file of selectedFiles) {
-                const alreadyAdded = nextFiles.some(
-                  (existing) =>
-                    existing.name === file.name &&
-                    existing.size === file.size &&
-                    existing.lastModified === file.lastModified,
-                );
-
-                if (!alreadyAdded) {
-                  nextFiles.push(file);
-                }
+              if (!alreadyAdded) {
+                nextFiles.push(file);
               }
+            }
 
-              return nextFiles;
-            });
-
+            const totalBytes = nextFiles.reduce(
+              (sum, file) => sum + file.size,
+              0,
+            );
             event.currentTarget.value = "";
+
+            if (totalBytes > MAX_ORDER_ATTACHMENT_BYTES) {
+              setAttachmentError("Attachments cannot exceed 500 MB in total.");
+              return;
+            }
+
+            setAttachmentError("");
+            setAttachmentFiles(nextFiles);
           }}
           ref={attachmentInputRef}
           hidden
           disabled={isSubmitting}
         />
+        {attachmentError && <FieldError>{attachmentError}</FieldError>}
         <ul>
           {attachmentFiles.map((file, index) => (
-            <li key={index}>
-              {file.name}{" "}
+            <li
+              key={index}
+              className="flex items-center justify-between gap-3 border-b border-border px-3 py-2 last:border-b-0"
+            >
+              <span className="min-w-0 wrap-anywhere text-sm">{file.name}</span>
               <Button
                 type="button"
+                variant="ghost"
+                size="icon-sm"
+                className="text-destructive hover:text-destructive"
+                aria-label={`Remove ${file.name}`}
+                disabled={isSubmitting}
                 onClick={() => handleRemoveAttachment(index)}
               >
-                Remove
+                <Trash2Icon aria-hidden="true" />
               </Button>
             </li>
           ))}
