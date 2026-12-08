@@ -47,9 +47,15 @@ export type Order = {
 
 export type OrderItemDraft = Omit<OrderItem, "id">;
 
+export type OrderAttachmentDraft = {
+  originalFilename: string;
+  storageKey: string;
+};
+
 export type OrderDraft = {
   projectName: string;
   productionNotes: string;
   deadline: string;
   items: OrderItemDraft[];
+  attachments: OrderAttachmentDraft[];
 };

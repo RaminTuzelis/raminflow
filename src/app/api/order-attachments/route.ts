@@ -19,21 +19,61 @@ export async function POST(request: Request) {
     );
   }
 
+  let body: HandleUploadBody;
+
   try {
-    const body = (await request.json()) as HandleUploadBody;
-    const uploadOptions = {
-      body,
-      request,
-      onBeforeGenerateToken: async () => {
-        return {
-          maximumSizeInBytes: 5_000_000,
-          addRandomSuffix: true,
-        };
-      },
-    };
+    body = (await request.json()) as HandleUploadBody;
   } catch {
     return Response.json({ error: "Invalid JSON body." }, { status: 400 });
   }
 
-  return Response.json({ error: "Upload is not ready yet." }, { status: 501 });
+  if (body?.type !== "blob.generate-client-token") {
+    return Response.json({ error: "Invalid upload request." }, { status: 400 });
+  }
+
+  const pathname = body.payload?.pathname;
+
+  if (typeof pathname !== "string" || pathname.trim() === "") {
+    return Response.json(
+      { error: "Invalid attachment path." },
+      { status: 400 },
+    );
+  }
+
+  const allowedPrefix = `order-attachments/drafts/${user.id}/`;
+
+  if (!pathname.startsWith(allowedPrefix)) {
+    return Response.json(
+      { error: "You cannot upload to this path." },
+      { status: 403 },
+    );
+  }
+
+  if (!process.env.BLOB_READ_WRITE_TOKEN) {
+    return Response.json(
+      { error: "Attachment storage is not configured." },
+      { status: 503 },
+    );
+  }
+
+  const uploadOptions = {
+    body,
+    request,
+    onBeforeGenerateToken: async () => {
+      return {
+        maximumSizeInBytes: 5_000_000,
+        addRandomSuffix: true,
+      };
+    },
+  };
+
+  try {
+    const uploadResponse = await handleUpload(uploadOptions);
+    return Response.json(uploadResponse);
+  } catch {
+    return Response.json(
+      { error: "Could not prepare the attachment upload." },
+      { status: 500 },
+    );
+  }
 }

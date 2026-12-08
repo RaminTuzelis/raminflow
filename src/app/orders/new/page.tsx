@@ -38,7 +38,7 @@ export default async function NewOrderPage() {
           Add the order details and production items.
         </p>
       </header>
-      <CreateOrderForm />
+      <CreateOrderForm userId={currentUser.id} />
     </main>
   );
 }

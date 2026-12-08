@@ -1,4 +1,6 @@
 "use client";
+
+import { upload } from "@vercel/blob/client";
 import type { SubmitEvent } from "react";
 import { useRef, useState } from "react";
 import Link from "next/link";
@@ -8,6 +10,7 @@ import type {
   OrderItemDraft,
   MaterialType,
   UnitType,
+  OrderAttachmentDraft,
 } from "@/types/order";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -60,7 +63,7 @@ import { cn } from "@/lib/utils";
 
 const MAX_IMPORT_FILE_SIZE_BYTES = 5 * 1024 * 1024;
 
-export function CreateOrderForm() {
+export function CreateOrderForm({ userId }: { userId: number }) {
   const [items, setItems] = useState<DraftListItem[]>([]);
   const [attachmentFiles, setAttachmentFiles] = useState<File[]>([]);
   const [attachmentError, setAttachmentError] = useState("");
@@ -252,6 +255,31 @@ export function CreateOrderForm() {
     );
   }
 
+  async function uploadOrderAttachment(
+    file: File,
+  ): Promise<OrderAttachmentDraft> {
+    const pathname = `order-attachments/drafts/${userId}/${file.name}`;
+
+    const blob = await upload(pathname, file, {
+      access: "private",
+      handleUploadUrl: "/api/order-attachments",
+    });
+
+    return {
+      originalFilename: file.name,
+      storageKey: blob.pathname,
+    };
+  }
+
+  async function handleTestAttachmentUpload() {
+    const file = attachmentFiles[0];
+
+    if (!file) return;
+
+    const attachment = await uploadOrderAttachment(file);
+    console.log(attachment.storageKey);
+  }
+
   function handleRemoveAttachment(indexToRemove: number) {
     setAttachmentFiles((currentFiles) =>
       currentFiles.filter((_, index) => index !== indexToRemove),
@@ -282,6 +310,8 @@ export function CreateOrderForm() {
     );
   }
 
+  const hasOrderContents = items.length > 0 || attachmentFiles.length > 0;
+
   async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
 
@@ -289,15 +319,8 @@ export function CreateOrderForm() {
       return;
     }
 
-    if (attachmentFiles.length > 0) {
-      setFormError(
-        "Attachment upload is still in development. Remove the selected files to create the order.",
-      );
-      return;
-    }
-
-    if (items.length === 0) {
-      setFormError("Add at least one order item before saving.");
+    if (!hasOrderContents) {
+      setFormError("Add at least one order item or attachment before saving.");
       return;
     }
 
@@ -332,15 +355,21 @@ export function CreateOrderForm() {
       thicknessMm: item.thicknessMm,
     }));
 
-    const draftOrder: OrderDraft = {
-      projectName,
-      productionNotes,
-      deadline,
-      items: orderItems,
-    };
-
     setIsSubmitting(true);
     try {
+      const uploadedAttachments: OrderAttachmentDraft[] = [];
+
+      for (const file of attachmentFiles) {
+        const attachment = await uploadOrderAttachment(file);
+        uploadedAttachments.push(attachment);
+      }
+      const draftOrder: OrderDraft = {
+        projectName,
+        productionNotes,
+        deadline,
+        items: orderItems,
+        attachments: uploadedAttachments,
+      };
       const createdOrder = await createOrderDraft(draftOrder);
 
       if (!createdOrder.success) {
@@ -353,6 +382,8 @@ export function CreateOrderForm() {
       formRef.current?.reset();
       setItemFormResetKey((currentKey) => currentKey + 1);
       setItems([]);
+      setAttachmentFiles([]);
+      setAttachmentError("");
       clearImportPreview();
     } catch (error) {
       if (error instanceof Error) {
@@ -530,6 +561,21 @@ export function CreateOrderForm() {
             </li>
           ))}
         </ul>
+        {process.env.NODE_ENV === "development" && (
+          <Button
+            type="button"
+            variant="outline"
+            className="self-start"
+            disabled={attachmentFiles.length === 0 || isSubmitting}
+            onClick={() => {
+              void handleTestAttachmentUpload().catch(() => {
+                toast.error("Test upload failed.");
+              });
+            }}
+          >
+            Test upload
+          </Button>
+        )}
       </Field>
       <Field>
         <div className="flex min-w-0 flex-col gap-4 rounded-xl border border-success/25 bg-success/5 p-4 sm:flex-row sm:items-center sm:justify-between">
@@ -679,8 +725,8 @@ export function CreateOrderForm() {
           </Link>
         ) : (
           <p className="text-sm text-muted-foreground">
-            {items.length === 0
-              ? "Add at least one order item before creating the order."
+            {!hasOrderContents
+              ? "Add at least one order item or attachment before creating the order."
               : "Review the details before creating the order."}
           </p>
         )}
@@ -690,7 +736,7 @@ export function CreateOrderForm() {
             form="create-order-form"
             type="submit"
             size="lg"
-            disabled={isSubmitting || isReadingWorkbook || items.length === 0}
+            disabled={isSubmitting || isReadingWorkbook || !hasOrderContents}
             aria-busy={isSubmitting}
             className="w-full sm:w-auto"
           >
