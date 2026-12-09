@@ -1,7 +1,13 @@
 import { and, desc, eq, ilike, or, count } from "drizzle-orm";
 import { db } from "@/db/client";
-import { orderItems, orders, orderStatusHistory, users } from "@/db/schema";
-import type { Order, OrderStatus } from "@/types/order";
+import {
+  orderAttachments,
+  orderItems,
+  orders,
+  orderStatusHistory,
+  users,
+} from "@/db/schema";
+import type { Order, OrderDetails, OrderStatus } from "@/types/order";
 import { ORDERS_PER_PAGE } from "@/lib/pagination";
 
 type GetOrdersFilters = {
@@ -84,7 +90,7 @@ export async function getOrders({
   };
 }
 
-export async function getOrderById(id: string): Promise<Order | null> {
+export async function getOrderById(id: string): Promise<OrderDetails | null> {
   const orderId = Number(id);
 
   if (!Number.isInteger(orderId)) {
@@ -115,6 +121,16 @@ export async function getOrderById(id: string): Promise<Order | null> {
     .from(orderItems)
     .where(eq(orderItems.orderId, order.id))
     .orderBy(orderItems.id);
+
+  const attachments = await db
+    .select({
+      id: orderAttachments.id,
+      originalFilename: orderAttachments.originalFilename,
+      sizeBytes: orderAttachments.sizeBytes,
+    })
+    .from(orderAttachments)
+    .where(eq(orderAttachments.orderId, order.id))
+    .orderBy(orderAttachments.id);
 
   const history = await db
     .select({
@@ -148,6 +164,11 @@ export async function getOrderById(id: string): Promise<Order | null> {
       unit: item.unit,
       materialType: item.materialType,
       thicknessMm: item.thicknessMm,
+    })),
+    attachments: attachments.map((attachment) => ({
+      id: String(attachment.id),
+      originalFilename: attachment.originalFilename,
+      sizeBytes: attachment.sizeBytes,
     })),
     statusHistory: history.map((entry) => ({
       id: String(entry.id),

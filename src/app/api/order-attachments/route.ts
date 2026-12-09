@@ -1,4 +1,5 @@
 import { getCurrentUser } from "@/lib/current-user";
+import { MAX_ORDER_ATTACHMENT_BYTES } from "@/lib/order-constants";
 import { canCreateOrder } from "@/lib/permissions";
 import { handleUpload, type HandleUploadBody } from "@vercel/blob/client";
 
@@ -61,7 +62,7 @@ export async function POST(request: Request) {
     request,
     onBeforeGenerateToken: async () => {
       return {
-        maximumSizeInBytes: 5_000_000,
+        maximumSizeInBytes: MAX_ORDER_ATTACHMENT_BYTES,
         addRandomSuffix: true,
       };
     },

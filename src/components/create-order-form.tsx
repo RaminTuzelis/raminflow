@@ -1,6 +1,7 @@
 "use client";
 
 import { upload } from "@vercel/blob/client";
+import { Progress } from "@base-ui/react/progress";
 import type { SubmitEvent } from "react";
 import { useRef, useState } from "react";
 import Link from "next/link";
@@ -34,12 +35,14 @@ import {
   PlusIcon,
   ArrowRightIcon,
   FileSpreadsheetIcon,
+  FileIcon,
   PaperclipIcon,
   LoaderCircleIcon,
   TriangleAlertIcon,
   Trash2Icon,
 } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { AddOrderItemForm } from "@/components/add-order-item-form";
 import {
   AddedOrderItemsSection,
@@ -62,11 +65,31 @@ import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 
 const MAX_IMPORT_FILE_SIZE_BYTES = 5 * 1024 * 1024;
+const MULTIPART_UPLOAD_THRESHOLD_BYTES = 5 * 1024 * 1024;
+const attachmentSizeFormatter = new Intl.NumberFormat("en", {
+  maximumFractionDigits: 2,
+});
+
+type AttachmentUpload =
+  | { status: "uploading"; percentage: number }
+  | { status: "uploaded"; attachment: OrderAttachmentDraft }
+  | { status: "failed" };
+
+function formatAttachmentSize(bytes: number) {
+  if (bytes < 1_000) return `${bytes} B`;
+  if (bytes < 1_000_000) {
+    return `${attachmentSizeFormatter.format(bytes / 1_000)} KB`;
+  }
+  return `${attachmentSizeFormatter.format(bytes / 1_000_000)} MB`;
+}
 
 export function CreateOrderForm({ userId }: { userId: number }) {
   const [items, setItems] = useState<DraftListItem[]>([]);
   const [attachmentFiles, setAttachmentFiles] = useState<File[]>([]);
   const [attachmentError, setAttachmentError] = useState("");
+  const [attachmentUploads, setAttachmentUploads] = useState(
+    () => new Map<File, AttachmentUpload>(),
+  );
   const [formError, setFormError] = useState("");
   const [importError, setImportError] = useState("");
   const [isReadingWorkbook, setIsReadingWorkbook] = useState(false);
@@ -92,6 +115,7 @@ export function CreateOrderForm({ userId }: { userId: number }) {
   const todayDateInputValue = new Date().toISOString().slice(0, 10);
   const importFileRef = useRef<HTMLInputElement>(null);
   const attachmentInputRef = useRef<HTMLInputElement>(null);
+  const saveInProgress = useRef(false);
 
   function handleImportThicknessChange(
     rowNumber: number,
@@ -258,11 +282,23 @@ export function CreateOrderForm({ userId }: { userId: number }) {
   async function uploadOrderAttachment(
     file: File,
   ): Promise<OrderAttachmentDraft> {
-    const pathname = `order-attachments/drafts/${userId}/${file.name}`;
+    const pathname = `order-attachments/drafts/${userId}/${crypto.randomUUID()}`;
 
     const blob = await upload(pathname, file, {
       access: "private",
+      contentType: file.type || "application/octet-stream",
       handleUploadUrl: "/api/order-attachments",
+      multipart: file.size > MULTIPART_UPLOAD_THRESHOLD_BYTES,
+      onUploadProgress: ({ percentage }) => {
+        setAttachmentUploads((current) => {
+          const entry = current.get(file);
+          if (entry?.status !== "uploading" || percentage <= entry.percentage) {
+            return current;
+          }
+
+          return new Map(current).set(file, { status: "uploading", percentage });
+        });
+      },
     });
 
     return {
@@ -271,18 +307,16 @@ export function CreateOrderForm({ userId }: { userId: number }) {
     };
   }
 
-  async function handleTestAttachmentUpload() {
-    const file = attachmentFiles[0];
+  function handleRemoveAttachment(fileToRemove: File) {
+    setAttachmentUploads((current) => {
+      if (!current.has(fileToRemove)) return current;
 
-    if (!file) return;
-
-    const attachment = await uploadOrderAttachment(file);
-    console.log(attachment.storageKey);
-  }
-
-  function handleRemoveAttachment(indexToRemove: number) {
+      const next = new Map(current);
+      next.delete(fileToRemove);
+      return next;
+    });
     setAttachmentFiles((currentFiles) =>
-      currentFiles.filter((_, index) => index !== indexToRemove),
+      currentFiles.filter((file) => file !== fileToRemove),
     );
     setAttachmentError("");
   }
@@ -343,6 +377,8 @@ export function CreateOrderForm({ userId }: { userId: number }) {
   }
 
   async function saveOrder(form: HTMLFormElement) {
+    if (saveInProgress.current) return;
+
     const formData = new FormData(form);
     const projectName = String(formData.get("projectName") ?? "");
     const productionNotes = String(formData.get("productionNotes") ?? "");
@@ -355,14 +391,38 @@ export function CreateOrderForm({ userId }: { userId: number }) {
       thicknessMm: item.thicknessMm,
     }));
 
+    saveInProgress.current = true;
     setIsSubmitting(true);
+    setFormError("");
     try {
       const uploadedAttachments: OrderAttachmentDraft[] = [];
 
       for (const file of attachmentFiles) {
-        const attachment = await uploadOrderAttachment(file);
-        uploadedAttachments.push(attachment);
+        const cachedUpload = attachmentUploads.get(file);
+
+        if (cachedUpload?.status === "uploaded") {
+          uploadedAttachments.push(cachedUpload.attachment);
+          continue;
+        }
+
+        setAttachmentUploads((current) =>
+          new Map(current).set(file, { status: "uploading", percentage: 0 }),
+        );
+        try {
+          const attachment = await uploadOrderAttachment(file);
+          setAttachmentUploads((current) =>
+            new Map(current).set(file, { status: "uploaded", attachment }),
+          );
+          uploadedAttachments.push(attachment);
+        } catch {
+          setAttachmentUploads((current) =>
+            new Map(current).set(file, { status: "failed" }),
+          );
+          setFormError(`Could not upload ${file.name}. Please try again.`);
+          return;
+        }
       }
+
       const draftOrder: OrderDraft = {
         projectName,
         productionNotes,
@@ -382,6 +442,7 @@ export function CreateOrderForm({ userId }: { userId: number }) {
       formRef.current?.reset();
       setItemFormResetKey((currentKey) => currentKey + 1);
       setItems([]);
+      setAttachmentUploads(new Map());
       setAttachmentFiles([]);
       setAttachmentError("");
       clearImportPreview();
@@ -393,10 +454,20 @@ export function CreateOrderForm({ userId }: { userId: number }) {
 
       setFormError("Could not create draft order. Please try again.");
     } finally {
+      saveInProgress.current = false;
       setIsSubmitting(false);
     }
   }
 
+  const selectedAttachmentBytes = attachmentFiles.reduce(
+    (sum, file) => sum + file.size,
+    0,
+  );
+  const remainingAttachmentBytes =
+    MAX_ORDER_ATTACHMENT_BYTES - selectedAttachmentBytes;
+  const uploadingAttachment = attachmentFiles.find(
+    (file) => attachmentUploads.get(file)?.status === "uploading",
+  );
   const remainingImportCount = importRows?.length ?? 0;
   const readyRowNumbers = new Set<number>();
 
@@ -473,26 +544,37 @@ export function CreateOrderForm({ userId }: { userId: number }) {
           </FieldGroup>
         </FieldSet>
       </form>
-      <Field>
-        <div className="flex flex-col gap-3 rounded-xl border border-primary/25 bg-primary/5 p-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-3">
-            <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+      <Field className="min-w-0 gap-0 overflow-hidden rounded-xl border border-blue-600/25 bg-card dark:border-primary/25">
+        <div className="flex flex-col gap-3 bg-blue-600/5 p-4 sm:flex-row sm:items-center sm:justify-between dark:bg-primary/5">
+          <div className="flex min-w-0 items-center gap-3">
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-blue-600/10 text-blue-700 dark:bg-primary/10 dark:text-primary">
               <PaperclipIcon className="size-5" aria-hidden="true" />
             </span>
             <div className="min-w-0 space-y-1">
               <FieldLabel htmlFor="attachmentFiles">Attachments</FieldLabel>
               <p
                 id="attachmentFilesHelp"
-                className="text-xs text-muted-foreground"
+                className="text-xs text-muted-foreground tabular-nums"
               >
-                Up to {MAX_ORDER_ATTACHMENT_BYTES / 1_000_000} MB total
+                {attachmentFiles.length === 0
+                  ? `Up to ${formatAttachmentSize(MAX_ORDER_ATTACHMENT_BYTES)} total`
+                  : `${attachmentFiles.length} ${attachmentFiles.length === 1 ? "file" : "files"} · ${formatAttachmentSize(selectedAttachmentBytes)} selected · ${formatAttachmentSize(remainingAttachmentBytes)} available`}
               </p>
+              {uploadingAttachment && (
+                <p
+                  role="status"
+                  title={uploadingAttachment.name}
+                  className="truncate text-xs font-medium text-blue-700 dark:text-primary"
+                >
+                  Uploading {uploadingAttachment.name}
+                </p>
+              )}
             </div>
           </div>
           <Button
             type="button"
             variant="ghost"
-            className="border-primary/40 bg-primary/10 text-primary hover:border-primary/60 hover:bg-primary/20 hover:text-primary dark:hover:bg-primary/20"
+            className="border-blue-600/30 bg-blue-600/10 text-blue-700 hover:bg-blue-600/15 hover:text-blue-800 dark:border-primary/40 dark:bg-primary/10 dark:text-primary dark:hover:bg-primary/20"
             disabled={isSubmitting}
             aria-describedby="attachmentFilesHelp"
             onClick={() => attachmentInputRef.current?.click()}
@@ -534,47 +616,83 @@ export function CreateOrderForm({ userId }: { userId: number }) {
 
             setAttachmentError("");
             setAttachmentFiles(nextFiles);
+            setLastCreatedOrder(null);
           }}
           ref={attachmentInputRef}
           hidden
           disabled={isSubmitting}
         />
-        {attachmentError && <FieldError>{attachmentError}</FieldError>}
-        <ul>
-          {attachmentFiles.map((file, index) => (
-            <li
-              key={index}
-              className="flex items-center justify-between gap-3 border-b border-border px-3 py-2 last:border-b-0"
-            >
-              <span className="min-w-0 wrap-anywhere text-sm">{file.name}</span>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                className="text-destructive hover:text-destructive"
-                aria-label={`Remove ${file.name}`}
-                disabled={isSubmitting}
-                onClick={() => handleRemoveAttachment(index)}
-              >
-                <Trash2Icon aria-hidden="true" />
-              </Button>
-            </li>
-          ))}
-        </ul>
-        {process.env.NODE_ENV === "development" && (
-          <Button
-            type="button"
-            variant="outline"
-            className="self-start"
-            disabled={attachmentFiles.length === 0 || isSubmitting}
-            onClick={() => {
-              void handleTestAttachmentUpload().catch(() => {
-                toast.error("Test upload failed.");
-              });
-            }}
+        {attachmentError && (
+          <FieldError className="border-t border-border px-4 py-3">
+            {attachmentError}
+          </FieldError>
+        )}
+        {attachmentFiles.length > 0 && (
+          <ul
+            aria-label="Selected attachments"
+            tabIndex={0}
+            className="max-h-64 divide-y divide-border overflow-y-auto overscroll-y-contain border-t border-border focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring sm:max-h-72"
           >
-            Test upload
-          </Button>
+            {attachmentFiles.map((file) => {
+              const fileUpload = attachmentUploads.get(file);
+
+              return (
+                <li
+                  key={JSON.stringify([file.name, file.size, file.lastModified])}
+                  className="flex items-start gap-3 px-4 py-3"
+                >
+                  <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-blue-600/10 text-blue-700 dark:bg-primary/10 dark:text-primary">
+                    <FileIcon className="size-4" aria-hidden="true" />
+                  </span>
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <p className="wrap-anywhere text-sm font-medium text-blue-800 dark:text-primary">
+                      {file.name}
+                    </p>
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground tabular-nums">
+                      <span>{formatAttachmentSize(file.size)}</span>
+                      <span role="status">
+                        {fileUpload?.status === "uploaded" && (
+                          <Badge variant="success">Uploaded</Badge>
+                        )}
+                        {fileUpload?.status === "failed" && (
+                          <Badge variant="destructive">Upload failed</Badge>
+                        )}
+                      </span>
+                      {fileUpload?.status === "uploading" && (
+                        <span>
+                          {fileUpload.percentage >= 100
+                            ? "Finalizing…"
+                            : `Uploading ${Math.floor(fileUpload.percentage)}%`}
+                        </span>
+                      )}
+                    </div>
+                    {fileUpload?.status === "uploading" && (
+                      <Progress.Root
+                        value={fileUpload.percentage}
+                        aria-label={`Upload progress for ${file.name}`}
+                        className="pt-1"
+                      >
+                        <Progress.Track className="h-1.5 overflow-hidden rounded-full bg-muted">
+                          <Progress.Indicator className="rounded-full bg-blue-600 motion-safe:transition-[width] dark:bg-primary" />
+                        </Progress.Track>
+                      </Progress.Root>
+                    )}
+                  </div>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    className="shrink-0 text-destructive hover:text-destructive"
+                    aria-label={`Remove ${file.name}`}
+                    disabled={isSubmitting}
+                    onClick={() => handleRemoveAttachment(file)}
+                  >
+                    <Trash2Icon aria-hidden="true" />
+                  </Button>
+                </li>
+              );
+            })}
+          </ul>
         )}
       </Field>
       <Field>
@@ -747,7 +865,7 @@ export function CreateOrderForm({ userId }: { userId: number }) {
                   data-icon="inline-start"
                   className="animate-spin"
                 />
-                Creating...
+                {uploadingAttachment ? "Uploading…" : "Saving order…"}
               </>
             ) : (
               <>

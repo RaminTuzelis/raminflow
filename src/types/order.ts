@@ -45,6 +45,16 @@ export type Order = {
   statusHistory: OrderStatusHistory[];
 };
 
+export type OrderAttachment = {
+  id: string;
+  originalFilename: string;
+  sizeBytes: number;
+};
+
+export type OrderDetails = Order & {
+  attachments: OrderAttachment[];
+};
+
 export type OrderItemDraft = Omit<OrderItem, "id">;
 
 export type OrderAttachmentDraft = {

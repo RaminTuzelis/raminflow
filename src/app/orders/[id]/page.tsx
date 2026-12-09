@@ -249,6 +249,18 @@ export default async function OrderDetailsPage({
       )}
 
       <section className="mt-8">
+        {order.attachments.length > 0 && (
+          <section className="mt-8">
+            <h2 className="text-xl font-semibold text-foreground">
+              Attachments
+            </h2>
+            <ul className="mt-3">
+              {order.attachments.map((attachment) => (
+                <li key={attachment.id}>{attachment.originalFilename}</li>
+              ))}
+            </ul>
+          </section>
+        )}
         <h2 className="text-xl font-semibold text-foreground">Order items</h2>
 
         <div className="mt-4 overflow-hidden rounded-lg border">
