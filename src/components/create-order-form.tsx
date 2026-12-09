@@ -690,7 +690,7 @@ export function CreateOrderForm({ userId }: { userId: number }) {
                       <Progress
                         value={fileUpload.percentage}
                         aria-label={`Upload progress for ${file.name}`}
-                        className="pt-1 [&_[data-slot=progress-indicator]]:bg-blue-600 dark:[&_[data-slot=progress-indicator]]:bg-primary"
+                        className="pt-1 **:data-[slot=progress-indicator]:bg-blue-600 dark:**:data-[slot=progress-indicator]:bg-primary"
                       />
                     )}
                   </div>
