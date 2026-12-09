@@ -78,7 +78,9 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
       if (session.user) {
         session.user.id = String(token.id);
         session.user.role = token.role as UserRole;
-        session.user.sessionVersion = token.sessionVersion;
+        if (typeof token.sessionVersion === "number") {
+          session.user.sessionVersion = token.sessionVersion;
+        }
         session.user.mustChangePassword = Boolean(token.mustChangePassword);
       }
 

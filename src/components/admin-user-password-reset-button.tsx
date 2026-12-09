@@ -10,7 +10,7 @@ import {
   startTransition,
   type SubmitEvent,
 } from "react";
-import { toast } from "sonner";
+import { toast } from "@/components/ui/toast";
 import { Input } from "@/components/ui/input";
 import { Field, FieldLabel, FieldError } from "@/components/ui/field";
 import { Button } from "@/components/ui/button";
@@ -170,8 +170,10 @@ export function AdminUserPasswordResetButton({
 
   function handleSuccess() {
     setIsResetOpen(false);
-    toast.success("Password reset successfully.", {
+    toast.add({
+      title: "Password reset successfully.",
       description: user.name,
+      type: "success",
     });
   }
 

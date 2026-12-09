@@ -33,7 +33,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { toast } from "sonner";
+import { toast } from "@/components/ui/toast";
 
 const initialState: UpdateUserState = {
   success: false,
@@ -224,8 +224,10 @@ export function AdminUserEditButton({
 
   function handleSuccess() {
     setIsEditOpen(false);
-    toast.success("User updated successfully", {
+    toast.add({
+      title: "User updated successfully",
       description: user.name,
+      type: "success",
     });
   }
 

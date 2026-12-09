@@ -18,7 +18,7 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { FieldError } from "@/components/ui/field";
-import { toast } from "sonner";
+import { toast } from "@/components/ui/toast";
 
 const initialState: RemoveOrderItemState = {
   success: false,
@@ -129,7 +129,10 @@ export function OrderEditRemoveItemButton({
             onClose={() => setIsConfirmOpen(false)}
             onSuccess={() => {
               setIsConfirmOpen(false);
-              toast.success("Order item removed successfully.");
+              toast.add({
+                title: "Order item removed successfully.",
+                type: "success",
+              });
             }}
           />
         </DialogContent>

@@ -34,7 +34,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { toast } from "sonner";
+import { toast } from "@/components/ui/toast";
 
 const initialState: UpdateOrderItemState = {
   success: false,
@@ -289,7 +289,10 @@ export function OrderEditItemEditButton({
             onClose={() => setIsEditOpen(false)}
             onSuccess={() => {
               setIsEditOpen(false);
-              toast.success("Order item updated successfully.");
+              toast.add({
+                title: "Order item updated successfully.",
+                type: "success",
+              });
             }}
           />
         </DialogContent>

@@ -19,6 +19,7 @@ import type { readOrderWorkbook } from "@/lib/read-order-workbook";
 import { cn } from "@/lib/utils";
 import type { MaterialType, UnitType } from "@/types/order";
 import { Trash2Icon } from "lucide-react";
+import type { Ref } from "react";
 
 const unitItems = unitOptions.map((unit) => ({
   value: unit,
@@ -41,6 +42,7 @@ const importPreviewMobileLabel =
   "block text-xs font-medium text-muted-foreground @2xl/import:hidden";
 
 type OrderImportPreviewProps = {
+  rowsRef: Ref<HTMLDivElement>;
   importRows: NonNullable<Awaited<ReturnType<typeof readOrderWorkbook>>>;
   readyCount: number;
   defaultMaterial: MaterialType | null;
@@ -58,6 +60,7 @@ type OrderImportPreviewProps = {
 };
 
 export function OrderImportPreview({
+  rowsRef,
   importRows,
   readyCount,
   disabled,
@@ -85,6 +88,7 @@ export function OrderImportPreview({
         Excel preview
       </h3>
       <div
+        ref={rowsRef}
         role="region"
         aria-label="Excel rows"
         tabIndex={0}
@@ -328,7 +332,7 @@ export function OrderImportPreview({
                 variant="ghost"
                 size="icon-sm"
                 disabled={disabled}
-                className="col-start-2 row-start-1 justify-self-end @2xl/import:col-start-7 text-destructive hover:text-destructive"
+                className="col-start-2 row-start-1 justify-self-end text-destructive hover:bg-destructive/10 hover:text-destructive @2xl/import:col-start-7 dark:hover:bg-destructive/15"
                 aria-label={`Skip Excel row ${row.rowNumber}`}
                 onClick={() => onSkipRow(row.rowNumber)}
               >

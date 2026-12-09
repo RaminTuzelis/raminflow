@@ -13,7 +13,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { UserRoundCheckIcon, UserRoundXIcon } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/components/ui/toast";
 
 const initialState: SetUserActiveState = {
   success: false,
@@ -111,14 +111,13 @@ export function AdminUserStatusButton({
 
   function handleSuccess() {
     setIsConfirmOpen(false);
-    toast.success(
-      user.isActive
+    toast.add({
+      title: user.isActive
         ? "Account deactivated successfully."
         : "Account activated successfully.",
-      {
-        description: user.name,
-      },
-    );
+      description: user.name,
+      type: "success",
+    });
   }
 
   return (

@@ -1,7 +1,6 @@
 "use client";
 
 import { upload } from "@vercel/blob/client";
-import { Progress } from "@base-ui/react/progress";
 import type { SubmitEvent } from "react";
 import { useRef, useState } from "react";
 import Link from "next/link";
@@ -24,25 +23,29 @@ import {
   FieldError,
 } from "@/components/ui/field";
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogMedia,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import {
   PlusIcon,
   ArrowRightIcon,
   FileSpreadsheetIcon,
   FileIcon,
   PaperclipIcon,
-  LoaderCircleIcon,
   TriangleAlertIcon,
   Trash2Icon,
 } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Progress } from "@/components/ui/progress";
+import { Spinner } from "@/components/ui/spinner";
 import { AddOrderItemForm } from "@/components/add-order-item-form";
 import {
   AddedOrderItemsSection,
@@ -61,7 +64,7 @@ import {
   UnsupportedOrderWorkbookError,
 } from "@/lib/read-order-workbook";
 import { isThicknessOption } from "@/lib/order-options";
-import { toast } from "sonner";
+import { toast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
 
 const MAX_IMPORT_FILE_SIZE_BYTES = 5 * 1024 * 1024;
@@ -111,6 +114,8 @@ export function CreateOrderForm({ userId }: { userId: number }) {
   } | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const reviewImportButtonRef = useRef<HTMLButtonElement>(null);
+  const importRowsRef = useRef<HTMLDivElement>(null);
+  const returnToImportRows = useRef(false);
   const [itemFormResetKey, setItemFormResetKey] = useState(0);
   const todayDateInputValue = new Date().toISOString().slice(0, 10);
   const importFileRef = useRef<HTMLInputElement>(null);
@@ -261,7 +266,10 @@ export function CreateOrderForm({ userId }: { userId: number }) {
 
     const addedCount = importedItems.length;
     const itemLabel = addedCount === 1 ? "item" : "items";
-    toast.success(`${addedCount} ${itemLabel} added to the draft.`);
+    toast.add({
+      title: `${addedCount} ${itemLabel} added to the draft.`,
+      type: "success",
+    });
 
     if (importedItems.length === importRows?.length) {
       clearImportPreview();
@@ -297,7 +305,10 @@ export function CreateOrderForm({ userId }: { userId: number }) {
             return current;
           }
 
-          return new Map(current).set(file, { status: "uploading", percentage });
+          return new Map(current).set(file, {
+            status: "uploading",
+            percentage,
+          });
         });
       },
     });
@@ -439,7 +450,10 @@ export function CreateOrderForm({ userId }: { userId: number }) {
       }
       setFormError("");
       setLastCreatedOrder(createdOrder.order);
-      toast.success(`Order ${createdOrder.order.orderNumber} created.`);
+      toast.add({
+        title: `Order ${createdOrder.order.orderNumber} created.`,
+        type: "success",
+      });
       formRef.current?.reset();
       setItemFormResetKey((currentKey) => currentKey + 1);
       setItems([]);
@@ -546,7 +560,7 @@ export function CreateOrderForm({ userId }: { userId: number }) {
         </FieldSet>
       </form>
       <Field className="min-w-0 gap-0 overflow-hidden rounded-xl border border-blue-600/25 bg-card dark:border-primary/25">
-        <div className="flex flex-col gap-3 bg-blue-600/5 p-4 sm:flex-row sm:items-center sm:justify-between dark:bg-primary/5">
+        <div className="flex flex-col gap-3 bg-blue-50/70 p-4 sm:flex-row sm:items-center sm:justify-between dark:bg-primary/8">
           <div className="flex min-w-0 items-center gap-3">
             <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-blue-600/10 text-blue-700 dark:bg-primary/10 dark:text-primary">
               <PaperclipIcon className="size-5" aria-hidden="true" />
@@ -574,8 +588,8 @@ export function CreateOrderForm({ userId }: { userId: number }) {
           </div>
           <Button
             type="button"
-            variant="ghost"
-            className="border-blue-600/30 bg-blue-600/10 text-blue-700 hover:bg-blue-600/15 hover:text-blue-800 dark:border-primary/40 dark:bg-primary/10 dark:text-primary dark:hover:bg-primary/20"
+            variant="outline"
+            className="border-blue-600/30 bg-white text-blue-700 hover:border-blue-600/45 hover:bg-blue-50 hover:text-blue-800 dark:border-primary/40 dark:bg-primary/10 dark:text-primary dark:hover:border-primary/60 dark:hover:bg-primary/20 dark:hover:text-primary"
             disabled={isSubmitting}
             aria-describedby="attachmentFilesHelp"
             onClick={() => attachmentInputRef.current?.click()}
@@ -639,14 +653,18 @@ export function CreateOrderForm({ userId }: { userId: number }) {
 
               return (
                 <li
-                  key={JSON.stringify([file.name, file.size, file.lastModified])}
+                  key={JSON.stringify([
+                    file.name,
+                    file.size,
+                    file.lastModified,
+                  ])}
                   className="flex items-start gap-3 px-4 py-3"
                 >
                   <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-blue-600/10 text-blue-700 dark:bg-primary/10 dark:text-primary">
                     <FileIcon className="size-4" aria-hidden="true" />
                   </span>
                   <div className="min-w-0 flex-1 space-y-1">
-                    <p className="wrap-anywhere text-sm font-medium text-blue-800 dark:text-primary">
+                    <p className="wrap-anywhere text-sm font-medium text-card-foreground">
                       {file.name}
                     </p>
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground tabular-nums">
@@ -668,22 +686,18 @@ export function CreateOrderForm({ userId }: { userId: number }) {
                       )}
                     </div>
                     {fileUpload?.status === "uploading" && (
-                      <Progress.Root
+                      <Progress
                         value={fileUpload.percentage}
                         aria-label={`Upload progress for ${file.name}`}
-                        className="pt-1"
-                      >
-                        <Progress.Track className="h-1.5 overflow-hidden rounded-full bg-muted">
-                          <Progress.Indicator className="rounded-full bg-blue-600 motion-safe:transition-[width] dark:bg-primary" />
-                        </Progress.Track>
-                      </Progress.Root>
+                        className="pt-1 [&_[data-slot=progress-indicator]]:bg-blue-600 dark:[&_[data-slot=progress-indicator]]:bg-primary"
+                      />
                     )}
                   </div>
                   <Button
                     type="button"
                     variant="ghost"
                     size="icon-sm"
-                    className="shrink-0 text-destructive hover:text-destructive"
+                    className="shrink-0 text-destructive hover:bg-destructive/10 hover:text-destructive dark:hover:bg-destructive/15"
                     aria-label={`Remove ${file.name}`}
                     disabled={isSubmitting}
                     onClick={() => handleRemoveAttachment(file)}
@@ -729,11 +743,7 @@ export function CreateOrderForm({ userId }: { userId: number }) {
           >
             {isReadingWorkbook ? (
               <>
-                <LoaderCircleIcon
-                  aria-hidden="true"
-                  data-icon="inline-start"
-                  className="animate-spin"
-                />
+                <Spinner aria-hidden="true" data-icon="inline-start" />
                 Reading workbook...
               </>
             ) : (
@@ -797,6 +807,7 @@ export function CreateOrderForm({ userId }: { userId: number }) {
         {importError && <FieldError>{importError}</FieldError>}
         {importRows && (
           <OrderImportPreview
+            rowsRef={importRowsRef}
             disabled={isSubmitting}
             importRows={importRows}
             readyCount={readyItems.length}
@@ -861,11 +872,7 @@ export function CreateOrderForm({ userId }: { userId: number }) {
           >
             {isSubmitting ? (
               <>
-                <LoaderCircleIcon
-                  aria-hidden="true"
-                  data-icon="inline-start"
-                  className="animate-spin"
-                />
+                <Spinner aria-hidden="true" data-icon="inline-start" />
                 {uploadingAttachment ? "Uploading…" : "Saving order…"}
               </>
             ) : (
@@ -876,43 +883,47 @@ export function CreateOrderForm({ userId }: { userId: number }) {
             )}
           </Button>
         )}
-        <Dialog
+        <AlertDialog
           open={isImportConfirmationOpen}
           onOpenChange={setIsImportConfirmationOpen}
         >
-          <DialogContent
+          <AlertDialogContent
             initialFocus={reviewImportButtonRef}
-            showCloseButton={false}
+            finalFocus={() => {
+              const focusTarget = returnToImportRows.current
+                ? importRowsRef.current
+                : null;
+              returnToImportRows.current = false;
+              return focusTarget ?? true;
+            }}
           >
-            <DialogHeader className="flex-row items-start gap-3">
-              <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-warning/10 text-warning">
-                <TriangleAlertIcon className="size-4" aria-hidden="true" />
-              </span>
-              <div className="space-y-1">
-                <DialogTitle>Incomplete import</DialogTitle>
-                <DialogDescription>
-                  This order will save {items.length} added{" "}
-                  {items.length === 1 ? "item" : "items"} and leave out{" "}
-                  {remainingImportCount} Excel{" "}
-                  {remainingImportCount === 1 ? "row" : "rows"}.
-                </DialogDescription>
-              </div>
-            </DialogHeader>
-            <DialogFooter>
-              <Button
+            <AlertDialogHeader>
+              <AlertDialogMedia className="bg-warning/10 text-warning">
+                <TriangleAlertIcon aria-hidden="true" />
+              </AlertDialogMedia>
+              <AlertDialogTitle>Incomplete import</AlertDialogTitle>
+              <AlertDialogDescription>
+                Creating the order will leave out {remainingImportCount}{" "}
+                {remainingImportCount === 1 ? "Excel row" : "Excel rows"} still
+                in the preview.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel
                 ref={reviewImportButtonRef}
                 type="button"
-                variant="outline"
-                onClick={() => setIsImportConfirmationOpen(false)}
+                onClick={() => {
+                  returnToImportRows.current = true;
+                }}
               >
                 Review rows
-              </Button>
-              <Button type="button" onClick={handleConfirmImport}>
+              </AlertDialogCancel>
+              <AlertDialogAction type="button" onClick={handleConfirmImport}>
                 Create order
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       </div>
     </div>
   );
