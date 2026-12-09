@@ -27,11 +27,18 @@ export const users = pgTable("users", {
   title: text("title").notNull().default(""),
   avatarUrl: text("avatar_url"),
   passwordHash: text("password_hash").notNull(),
+  sessionVersion: integer("session_version").notNull().default(0),
   isActive: boolean("is_active").notNull().default(true),
   mustChangePassword: boolean("must_change_password").notNull().default(true),
   birthDate: date("birth_date", { mode: "string" }),
   createdAt: timestamp("created_at", { mode: "date" }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { mode: "date" }).notNull().defaultNow(),
+});
+
+export const securityLimits = pgTable("security_limits", {
+  key: text("key").primaryKey(),
+  used: integer("used").notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
 });
 
 export const orders = pgTable("orders", {

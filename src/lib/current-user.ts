@@ -17,12 +17,22 @@ export async function getCurrentUser(options: GetCurrentUserOptions = {}) {
 
   const userId = Number(session.user.id);
 
-  if (!Number.isInteger(userId) || userId <= 0) {
+  const sessionVersion = session.user.sessionVersion;
+
+  if (
+    !Number.isInteger(userId) ||
+    userId <= 0 ||
+    typeof sessionVersion !== "number"
+  ) {
     return null;
   }
 
   const currentUser = await db.query.users.findFirst({
-    where: and(eq(users.id, userId), eq(users.isActive, true)),
+    where: and(
+      eq(users.id, userId),
+      eq(users.isActive, true),
+      eq(users.sessionVersion, sessionVersion),
+    ),
   });
 
   if (currentUser?.mustChangePassword && !options.allowMustChangePassword) {

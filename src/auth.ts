@@ -4,6 +4,7 @@ import argon2 from "argon2";
 import { eq } from "drizzle-orm";
 import { db } from "@/db/client";
 import { users } from "@/db/schema";
+import { reserveSecurityBudget } from "@/lib/security-limits";
 import type { UserRole } from "@/types/user";
 
 export const { handlers, signIn, signOut, auth } = NextAuth({
@@ -14,20 +15,31 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         password: {},
       },
       async authorize(credentials) {
-        const email = String(credentials?.email ?? "");
-        const password = String(credentials?.password ?? "");
+        const email = credentials?.email;
+        const password = credentials?.password;
+
+        if (
+          typeof email !== "string" ||
+          email.length === 0 ||
+          typeof password !== "string" ||
+          password.length === 0
+        ) {
+          return null;
+        }
 
         const currentUser = await db.query.users.findFirst({
           where: eq(users.email, email),
         });
 
-        if (!currentUser) {
-          console.log("Auth user not found");
-          return null;
-        }
-
-        if (!currentUser.isActive) {
-          console.log("Auth user is inactive");
+        if (
+          !currentUser?.isActive ||
+          !(await reserveSecurityBudget(
+            `login:${currentUser.id}`,
+            1,
+            10,
+            15 * 60,
+          ))
+        ) {
           return null;
         }
 
@@ -37,7 +49,6 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         );
 
         if (!passwordIsValid) {
-          console.log("Auth invalid password");
           return null;
         }
 
@@ -46,6 +57,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
           email: currentUser.email,
           name: currentUser.name,
           role: currentUser.role,
+          sessionVersion: currentUser.sessionVersion,
           mustChangePassword: currentUser.mustChangePassword,
         };
       },
@@ -56,6 +68,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
       if (user) {
         token.id = user.id;
         token.role = user.role as UserRole;
+        token.sessionVersion = user.sessionVersion;
         token.mustChangePassword = user.mustChangePassword;
       }
 
@@ -65,6 +78,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
       if (session.user) {
         session.user.id = String(token.id);
         session.user.role = token.role as UserRole;
+        session.user.sessionVersion = token.sessionVersion;
         session.user.mustChangePassword = Boolean(token.mustChangePassword);
       }
 

@@ -71,6 +71,13 @@
       "when": 1796240680021,
       "tag": "0009_order-attachments",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796802405986,
+      "tag": "0010_security-controls",
+      "breakpoints": true
     }
   ]
 }

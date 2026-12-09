@@ -4,7 +4,7 @@ import { signOut } from "@/auth";
 import { getCurrentUser } from "@/lib/current-user";
 import { db } from "@/db/client";
 import { users } from "@/db/schema";
-import { eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import argon2 from "argon2";
 
 export type ChangePasswordState = {
@@ -64,14 +64,29 @@ export async function changePassword(
 
   const newPasswordHash = await argon2.hash(newPassword);
 
-  await db
+  const [updatedUser] = await db
     .update(users)
     .set({
       passwordHash: newPasswordHash,
+      sessionVersion: sql`${users.sessionVersion} + 1`,
       mustChangePassword: false,
       updatedAt: new Date(),
     })
-    .where(eq(users.id, currentUser.id));
+    .where(
+      and(
+        eq(users.id, currentUser.id),
+        eq(users.isActive, true),
+        eq(users.sessionVersion, currentUser.sessionVersion),
+      ),
+    )
+    .returning({ id: users.id });
+
+  if (!updatedUser) {
+    return {
+      error:
+        "Your account changed. Sign in again before changing your password.",
+    };
+  }
 
   await signOut({ redirectTo: "/login" });
 

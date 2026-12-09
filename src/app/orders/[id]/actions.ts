@@ -30,23 +30,21 @@ export async function updateOrderStatus(formData: FormData) {
     throw new Error("Order status is invalid.");
   }
 
-  const [currentOrder] = await db
-    .select({
-      status: orders.status,
-    })
-    .from(orders)
-    .where(eq(orders.id, orderId))
-    .limit(1);
+  const changed = await db.transaction(async (tx) => {
+    const [currentOrder] = await tx
+      .select({ status: orders.status })
+      .from(orders)
+      .where(eq(orders.id, orderId))
+      .for("update");
 
-  if (!currentOrder) {
-    throw new Error("Order was not found.");
-  }
+    if (!currentOrder) {
+      throw new Error("Order was not found.");
+    }
 
-  if (currentOrder.status === nextStatus) {
-    return;
-  }
+    if (currentOrder.status === nextStatus) {
+      return false;
+    }
 
-  await db.transaction(async (tx) => {
     await tx.insert(orderStatusHistory).values({
       orderId,
       changedByUserId: currentUser.id,
@@ -61,7 +59,11 @@ export async function updateOrderStatus(formData: FormData) {
         updatedAt: new Date(),
       })
       .where(eq(orders.id, orderId));
+
+    return true;
   });
+
+  if (!changed) return;
 
   revalidatePath(`/orders/${orderId}`);
   revalidatePath(`/`);

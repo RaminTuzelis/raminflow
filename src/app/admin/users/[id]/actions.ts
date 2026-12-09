@@ -5,7 +5,7 @@ import { canManageUsers } from "@/lib/permissions";
 import { isUserRole } from "@/lib/user-options";
 import { db } from "@/db/client";
 import { users } from "@/db/schema";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import argon2 from "argon2";
 
@@ -263,6 +263,7 @@ export async function setUserActiveState(
     .update(users)
     .set({
       isActive,
+      ...(isActive ? {} : { sessionVersion: sql`${users.sessionVersion} + 1` }),
       updatedAt: new Date(),
     })
     .where(eq(users.id, userId));
@@ -358,6 +359,7 @@ export async function resetUserPassword(
     .update(users)
     .set({
       passwordHash: temporaryPasswordHash,
+      sessionVersion: sql`${users.sessionVersion} + 1`,
       mustChangePassword: true,
       updatedAt: new Date(),
     })

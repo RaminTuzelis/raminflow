@@ -288,6 +288,7 @@ export function CreateOrderForm({ userId }: { userId: number }) {
       access: "private",
       contentType: file.type || "application/octet-stream",
       handleUploadUrl: "/api/order-attachments",
+      clientPayload: String(file.size),
       multipart: file.size > MULTIPART_UPLOAD_THRESHOLD_BYTES,
       onUploadProgress: ({ percentage }) => {
         setAttachmentUploads((current) => {
