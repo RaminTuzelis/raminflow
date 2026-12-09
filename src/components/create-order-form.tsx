@@ -480,9 +480,10 @@ export function CreateOrderForm({ userId }: { userId: number }) {
   );
   const remainingAttachmentBytes =
     MAX_ORDER_ATTACHMENT_BYTES - selectedAttachmentBytes;
-  const uploadingAttachment = attachmentFiles.find(
+  const uploadingAttachmentIndex = attachmentFiles.findIndex(
     (file) => attachmentUploads.get(file)?.status === "uploading",
   );
+  const uploadingAttachment = attachmentFiles[uploadingAttachmentIndex];
   const remainingImportCount = importRows?.length ?? 0;
   const readyRowNumbers = new Set<number>();
 
@@ -646,7 +647,7 @@ export function CreateOrderForm({ userId }: { userId: number }) {
           <ul
             aria-label="Selected attachments"
             tabIndex={0}
-            className="max-h-64 divide-y divide-border overflow-y-auto overscroll-y-contain border-t border-border focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring sm:max-h-72"
+            className="themed-scrollbar max-h-64 divide-y divide-border overflow-y-auto overscroll-y-contain border-t border-border focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring sm:max-h-72"
           >
             {attachmentFiles.map((file) => {
               const fileUpload = attachmentUploads.get(file);
@@ -873,7 +874,9 @@ export function CreateOrderForm({ userId }: { userId: number }) {
             {isSubmitting ? (
               <>
                 <Spinner aria-hidden="true" data-icon="inline-start" />
-                {uploadingAttachment ? "Uploading…" : "Saving order…"}
+                {uploadingAttachment
+                  ? `Uploading ${uploadingAttachmentIndex + 1} of ${attachmentFiles.length}…`
+                  : "Saving order…"}
               </>
             ) : (
               <>

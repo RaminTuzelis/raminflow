@@ -356,7 +356,11 @@ export function AddedOrderItemsSection({
           {items.length} item{items.length === 1 ? "" : "s"}
         </Badge>
       </div>
-      <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border">
+      <ul
+        aria-labelledby="added-items-heading"
+        tabIndex={0}
+        className="themed-scrollbar max-h-[min(60dvh,30rem)] divide-y divide-border overflow-x-hidden overflow-y-auto rounded-lg border border-border focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+      >
         {items.map((item, index) => (
           <AddedOrderItemRow
             disabled={disabled}

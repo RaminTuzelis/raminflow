@@ -92,7 +92,7 @@ export function OrderImportPreview({
         role="region"
         aria-label="Excel rows"
         tabIndex={0}
-        className="max-h-[min(60dvh,28rem)] overflow-y-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring @2xl/import:scroll-pt-24"
+        className="themed-scrollbar max-h-[min(60dvh,28rem)] overflow-y-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring @2xl/import:scroll-pt-24"
       >
         <div className="bg-card @2xl/import:sticky @2xl/import:top-0 @2xl/import:z-10">
           <div
