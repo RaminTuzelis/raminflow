@@ -1,4 +1,8 @@
 import { getCurrentUser } from "@/lib/current-user";
+import {
+  isOrderAttachmentDraftPath,
+  orderAttachmentDraftPrefix,
+} from "@/lib/order-attachment-path";
 import { MAX_ORDER_ATTACHMENT_BYTES } from "@/lib/order-constants";
 import { canCreateOrder } from "@/lib/permissions";
 import { reserveSecurityBudget } from "@/lib/security-limits";
@@ -8,8 +12,6 @@ const uploadBudgetBytes = 2_000_000_000;
 const minimumUploadBudgetCost = 5_000_000;
 const uploadWindowSeconds = 24 * 60 * 60;
 const uploadTokenLifetimeMs = 30 * 60 * 1000;
-const attachmentIdPattern =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 export async function POST(request: Request) {
   const user = await getCurrentUser({ allowMustChangePassword: true });
@@ -49,7 +51,7 @@ export async function POST(request: Request) {
     );
   }
 
-  const allowedPrefix = `order-attachments/drafts/${user.id}/`;
+  const allowedPrefix = orderAttachmentDraftPrefix(user.id);
 
   if (!pathname.startsWith(allowedPrefix)) {
     return Response.json(
@@ -58,7 +60,7 @@ export async function POST(request: Request) {
     );
   }
 
-  if (!attachmentIdPattern.test(pathname.slice(allowedPrefix.length))) {
+  if (!isOrderAttachmentDraftPath(pathname)) {
     return Response.json(
       { error: "Invalid attachment path." },
       { status: 400 },

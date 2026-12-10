@@ -189,7 +189,11 @@ export async function updateUser(
     .set({
       name,
       email,
-      role,
+      ...(userId !== currentUserId && {
+        role,
+        sessionVersion: sql`case when ${users.role} <> ${role}
+          then ${users.sessionVersion} + 1 else ${users.sessionVersion} end`,
+      }),
       title,
       birthDate: birthDate === "" ? null : birthDate,
       updatedAt: new Date(),

@@ -2,16 +2,10 @@
 
 import { head } from "@vercel/blob";
 import { eq, sql } from "drizzle-orm";
-import type { OrderDraft, OrderAttachmentDraft } from "@/types/order";
-import {
-  POSTGRES_INTEGER_MAX,
-  MAX_ORDER_ATTACHMENT_BYTES,
-} from "@/lib/order-constants";
-import {
-  isMaterialType,
-  isThicknessOption,
-  isUnitType,
-} from "@/lib/order-options";
+import type { OrderAttachmentDraft } from "@/types/order";
+import { orderAttachmentDraftPrefix } from "@/lib/order-attachment-path";
+import { MAX_ORDER_ATTACHMENT_BYTES } from "@/lib/order-constants";
+import { validateOrderDraft } from "@/lib/order-draft-validation";
 import { db } from "@/db/client";
 import {
   orderItems,
@@ -37,8 +31,12 @@ type CreateOrderDraftResult =
     };
 
 export async function createOrderDraft(
-  draftOrder: OrderDraft,
+  input: unknown,
 ): Promise<CreateOrderDraftResult> {
+  const validation = validateOrderDraft(input);
+  if (!validation.success) return validation;
+
+  const { draft, deadline } = validation;
   const currentUser = await getCurrentUser();
 
   if (!currentUser) {
@@ -55,149 +53,48 @@ export async function createOrderDraft(
     };
   }
 
-  if (!draftOrder.projectName.trim()) {
-    return {
-      success: false,
-      error: "Project name is required.",
-    };
-  }
-
-  if (!draftOrder.deadline) {
-    return {
-      success: false,
-      error: "Deadline is required.",
-    };
-  }
-
-  const deadlineDate = new Date(draftOrder.deadline);
+  const allowedPrefix = orderAttachmentDraftPrefix(currentUser.id);
   if (
-    Number.isNaN(deadlineDate.getTime()) ||
-    deadlineDate.toISOString().slice(0, 10) !== draftOrder.deadline
+    draft.attachments.some(
+      ({ storageKey }) => !storageKey.startsWith(allowedPrefix),
+    )
   ) {
     return {
       success: false,
-      error: "Enter a valid deadline.",
+      error: "This attachment does not belong to your order draft.",
     };
   }
-
-  const today = new Date().toISOString().slice(0, 10);
-
-  if (draftOrder.deadline < today) {
-    return {
-      success: false,
-      error: "Deadline cannot be in the past.",
-    };
-  }
-
-  for (const item of draftOrder.items) {
-    if (!item.name.trim()) {
-      return {
-        success: false,
-        error: "Each order item must have a name.",
-      };
-    }
-
-    if (
-      !Number.isInteger(item.quantity) ||
-      item.quantity < 1 ||
-      item.quantity > POSTGRES_INTEGER_MAX
-    ) {
-      return {
-        success: false,
-        error: "Quantity must be a positive whole number.",
-      };
-    }
-
-    if (!isUnitType(item.unit)) {
-      return {
-        success: false,
-        error: "Each order item must have a valid unit.",
-      };
-    }
-
-    if (!isMaterialType(item.materialType)) {
-      return {
-        success: false,
-        error: "Each order item must have a valid material.",
-      };
-    }
-
-    if (!isThicknessOption(item.thicknessMm)) {
-      return {
-        success: false,
-        error: "Each order item must have a valid thickness.",
-      };
-    }
-  }
-
-  const attachments = draftOrder.attachments ?? [];
-
-  if (!Array.isArray(attachments)) {
-    return {
-      success: false,
-      error: "Invalid order attachments.",
-    };
-  }
-
-  const allowedPrefix = `order-attachments/drafts/${currentUser.id}/`;
 
   let totalAttachmentBytes = 0;
-
   const verifiedAttachments: (OrderAttachmentDraft & { sizeBytes: number })[] =
     [];
 
-  for (const attachment of attachments) {
-    const originalFilename = attachment?.originalFilename;
-    const storageKey = attachment?.storageKey;
-
-    if (
-      typeof originalFilename !== "string" ||
-      originalFilename.trim() === "" ||
-      typeof storageKey !== "string" ||
-      storageKey.trim() === ""
-    ) {
-      return {
-        success: false,
-        error: "Each attachment must have a filename and storage key.",
-      };
-    }
-
-    if (!storageKey.startsWith(allowedPrefix)) {
-      return {
-        success: false,
-        error: "This attachment does not belong to your order draft.",
-      };
-    }
-
+  for (const attachment of draft.attachments) {
     try {
-      const metadata = await head(storageKey);
+      const metadata = await head(attachment.storageKey);
+      if (
+        metadata.pathname !== attachment.storageKey ||
+        !Number.isSafeInteger(metadata.size) ||
+        metadata.size < 0
+      ) {
+        return {
+          success: false,
+          error: "Could not verify an order attachment.",
+        };
+      }
+
       totalAttachmentBytes += metadata.size;
+      if (totalAttachmentBytes > MAX_ORDER_ATTACHMENT_BYTES) {
+        return {
+          success: false,
+          error: "Attachments cannot exceed 500 MB in total.",
+        };
+      }
 
-      verifiedAttachments.push({
-        originalFilename,
-        storageKey,
-        sizeBytes: metadata.size,
-      });
+      verifiedAttachments.push({ ...attachment, sizeBytes: metadata.size });
     } catch {
-      return {
-        success: false,
-        error: "Could not verify an order attachment.",
-      };
+      return { success: false, error: "Could not verify an order attachment." };
     }
-
-    if (totalAttachmentBytes > MAX_ORDER_ATTACHMENT_BYTES) {
-      return {
-        success: false,
-        error: "Attachments cannot exceed 500 MB in total.",
-      };
-    }
-  }
-
-  if (draftOrder.items.length === 0 && verifiedAttachments.length === 0) {
-    return {
-      success: false,
-      error: "Add at least one order item or attachment.",
-    };
   }
 
   const createdOrder = await db.transaction(async (tx) => {
@@ -233,9 +130,9 @@ export async function createOrderDraft(
       .values({
         orderNumber,
         createdByUserId: currentUser.id,
-        projectName: draftOrder.projectName.trim(),
-        productionNotes: draftOrder.productionNotes.trim(),
-        deadline: new Date(draftOrder.deadline),
+        projectName: draft.projectName,
+        productionNotes: draft.productionNotes,
+        deadline,
       })
       .returning({
         id: orders.id,
@@ -246,11 +143,11 @@ export async function createOrderDraft(
       throw new Error("Could not create order.");
     }
 
-    if (draftOrder.items.length > 0) {
+    if (draft.items.length > 0) {
       await tx.insert(orderItems).values(
-        draftOrder.items.map((item) => ({
+        draft.items.map((item) => ({
           orderId: order.id,
-          name: item.name.trim(),
+          name: item.name,
           quantity: item.quantity,
           unit: item.unit,
           materialType: item.materialType,

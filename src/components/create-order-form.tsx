@@ -52,7 +52,9 @@ import {
   type DraftListItem,
 } from "@/components/added-order-items-section";
 import { OrderImportPreview } from "@/components/order-import-preview";
+import { orderAttachmentDraftPrefix } from "@/lib/order-attachment-path";
 import { MAX_ORDER_ATTACHMENT_BYTES } from "@/lib/order-constants";
+import { validateOrderDraft } from "@/lib/order-draft-validation";
 import {
   IMPORT_NAME_REQUIRED,
   IMPORT_QUANTITY_INVALID,
@@ -289,9 +291,8 @@ export function CreateOrderForm({ userId }: { userId: number }) {
 
   async function uploadOrderAttachment(
     file: File,
+    pathname: string,
   ): Promise<OrderAttachmentDraft> {
-    const pathname = `order-attachments/drafts/${userId}/${crypto.randomUUID()}`;
-
     const blob = await upload(pathname, file, {
       access: "private",
       contentType: file.type || "application/octet-stream",
@@ -402,6 +403,33 @@ export function CreateOrderForm({ userId }: { userId: number }) {
       materialType: item.materialType,
       thicknessMm: item.thicknessMm,
     }));
+    const attachmentPlans = attachmentFiles.map((file) => {
+      const cachedUpload = attachmentUploads.get(file);
+      if (cachedUpload?.status === "uploaded") {
+        return { file, attachment: cachedUpload.attachment, uploaded: true };
+      }
+
+      return {
+        file,
+        attachment: {
+          originalFilename: file.name,
+          storageKey: `${orderAttachmentDraftPrefix(userId)}${crypto.randomUUID()}`,
+        },
+        uploaded: false,
+      };
+    });
+    const draftOrder: OrderDraft = {
+      projectName,
+      productionNotes,
+      deadline,
+      items: orderItems,
+      attachments: attachmentPlans.map(({ attachment }) => attachment),
+    };
+    const validation = validateOrderDraft(draftOrder);
+    if (!validation.success) {
+      setFormError(validation.error);
+      return;
+    }
 
     saveInProgress.current = true;
     setIsSubmitting(true);
@@ -409,11 +437,9 @@ export function CreateOrderForm({ userId }: { userId: number }) {
     try {
       const uploadedAttachments: OrderAttachmentDraft[] = [];
 
-      for (const file of attachmentFiles) {
-        const cachedUpload = attachmentUploads.get(file);
-
-        if (cachedUpload?.status === "uploaded") {
-          uploadedAttachments.push(cachedUpload.attachment);
+      for (const { file, attachment, uploaded } of attachmentPlans) {
+        if (uploaded) {
+          uploadedAttachments.push(attachment);
           continue;
         }
 
@@ -421,11 +447,17 @@ export function CreateOrderForm({ userId }: { userId: number }) {
           new Map(current).set(file, { status: "uploading", percentage: 0 }),
         );
         try {
-          const attachment = await uploadOrderAttachment(file);
-          setAttachmentUploads((current) =>
-            new Map(current).set(file, { status: "uploaded", attachment }),
+          const uploadedAttachment = await uploadOrderAttachment(
+            file,
+            attachment.storageKey,
           );
-          uploadedAttachments.push(attachment);
+          setAttachmentUploads((current) =>
+            new Map(current).set(file, {
+              status: "uploaded",
+              attachment: uploadedAttachment,
+            }),
+          );
+          uploadedAttachments.push(uploadedAttachment);
         } catch {
           setAttachmentUploads((current) =>
             new Map(current).set(file, { status: "failed" }),
@@ -435,14 +467,10 @@ export function CreateOrderForm({ userId }: { userId: number }) {
         }
       }
 
-      const draftOrder: OrderDraft = {
-        projectName,
-        productionNotes,
-        deadline,
-        items: orderItems,
+      const createdOrder = await createOrderDraft({
+        ...draftOrder,
         attachments: uploadedAttachments,
-      };
-      const createdOrder = await createOrderDraft(draftOrder);
+      });
 
       if (!createdOrder.success) {
         setFormError(createdOrder.error);

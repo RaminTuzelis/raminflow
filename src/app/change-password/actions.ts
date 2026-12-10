@@ -2,6 +2,7 @@
 
 import { signOut } from "@/auth";
 import { getCurrentUser } from "@/lib/current-user";
+import { reserveSecurityBudget } from "@/lib/security-limits";
 import { db } from "@/db/client";
 import { users } from "@/db/schema";
 import { and, eq, sql } from "drizzle-orm";
@@ -42,6 +43,19 @@ export async function changePassword(
   if (newPassword.length < 8) {
     return {
       error: "New password must be at least 8 characters long.",
+    };
+  }
+
+  if (
+    !(await reserveSecurityBudget(
+      `password-change:${currentUser.id}`,
+      1,
+      5,
+      15 * 60,
+    ))
+  ) {
+    return {
+      error: "Too many password change attempts. Try again in 15 minutes.",
     };
   }
 
