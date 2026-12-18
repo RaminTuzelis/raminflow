@@ -179,3 +179,26 @@ export async function getOrderById(id: string): Promise<OrderDetails | null> {
     })),
   };
 }
+
+export async function getOrderAttachment(
+  orderId: number,
+  attachmentId: number,
+): Promise<{
+  originalFilename: string;
+  storageKey: string;
+} | null> {
+  const [attachment] = await db
+    .select({
+      originalFilename: orderAttachments.originalFilename,
+      storageKey: orderAttachments.storageKey,
+    })
+    .from(orderAttachments)
+    .where(
+      and(
+        eq(orderAttachments.orderId, orderId),
+        eq(orderAttachments.id, attachmentId),
+      ),
+    );
+
+  return attachment ?? null;
+}
