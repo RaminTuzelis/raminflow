@@ -20,6 +20,7 @@ const buttonVariants = cva(
           "border-destructive/50 bg-destructive/15 text-destructive hover:border-destructive/70 hover:bg-destructive/25 focus-visible:border-destructive/70 focus-visible:ring-destructive/25",
         success:
           "border-success/40 bg-success/10 text-success hover:border-success/60 hover:bg-success/20 focus-visible:border-success/60 focus-visible:ring-success/20",
+        info: "border-blue-600/30 bg-white text-blue-700 hover:border-blue-600/45 hover:bg-blue-50 hover:text-blue-800 dark:border-primary/40 dark:bg-primary/10 dark:text-primary dark:hover:border-primary/60 dark:hover:bg-primary/20 dark:hover:text-primary",
         warning:
           "border-warning/40 bg-warning/10 text-warning hover:border-warning/60 hover:bg-warning/20 focus-visible:border-warning/60 focus-visible:ring-warning/20",
         link: "text-primary underline-offset-4 hover:underline",

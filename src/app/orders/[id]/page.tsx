@@ -6,6 +6,7 @@ import {
   dateTimeFormatter,
   statusLabels,
   unitLabels,
+  formatAttachmentSize,
 } from "@/lib/order-display";
 import { OrderStatusBadge } from "@/components/order-status-badge";
 import { updateOrderStatus } from "./actions";
@@ -13,7 +14,13 @@ import { statusOptions } from "@/lib/order-options";
 import { StatusUpdateSubmitButton } from "@/components/status-update-submit-button";
 import { getCurrentUser } from "@/lib/current-user";
 import { canUpdateOrderStatus, canEditOrder } from "@/lib/permissions";
-import { ArrowLeftIcon, PencilIcon, ArrowRightIcon } from "lucide-react";
+import {
+  ArrowLeftIcon,
+  PencilIcon,
+  ArrowRightIcon,
+  FileIcon,
+  DownloadIcon,
+} from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 import {
   Select,
@@ -250,13 +257,43 @@ export default async function OrderDetailsPage({
 
       <section className="mt-8">
         {order.attachments.length > 0 && (
-          <section className="mt-8">
-            <h2 className="text-xl font-semibold text-foreground">
+          <section className="mb-8 overflow-hidden rounded-xl border border-blue-600/25 bg-card dark:border-primary/25">
+            <h2 className="flex items-center gap-2 bg-blue-50/70 px-4 py-2 text-base font-semibold dark:bg-primary/8">
               Attachments
+              <span className="rounded-full bg-blue-600/10 px-2 py-0.5 text-xs text-blue-700 dark:bg-primary/15 dark:text-primary">
+                {order.attachments.length}
+              </span>
             </h2>
-            <ul className="mt-3">
+            <ul className="max-h-80 divide-y overflow-y-auto border-t">
               {order.attachments.map((attachment) => (
-                <li key={attachment.id}>{attachment.originalFilename}</li>
+                <li
+                  key={attachment.id}
+                  className="flex items-center justify-between gap-3 px-3 py-2"
+                >
+                  <div className="flex min-w-0 items-center gap-3">
+                    <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-blue-600/10 text-blue-700 dark:bg-primary/10 dark:text-primary">
+                      <FileIcon className="size-5" aria-hidden="true" />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="wrap-anywhere text-sm">
+                        {attachment.originalFilename}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        {formatAttachmentSize(attachment.sizeBytes)}
+                      </p>
+                    </div>
+                  </div>
+                  <a
+                    href={`/api/orders/${order.id}/attachments/${attachment.id}`}
+                    className={buttonVariants({
+                      variant: "info",
+                      size: "sm",
+                    })}
+                  >
+                    <DownloadIcon data-icon="inline-start" />
+                    Download
+                  </a>
+                </li>
               ))}
             </ul>
           </section>

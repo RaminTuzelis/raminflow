@@ -55,6 +55,7 @@ import { OrderImportPreview } from "@/components/order-import-preview";
 import { orderAttachmentDraftPrefix } from "@/lib/order-attachment-path";
 import { MAX_ORDER_ATTACHMENT_BYTES } from "@/lib/order-constants";
 import { validateOrderDraft } from "@/lib/order-draft-validation";
+
 import {
   IMPORT_NAME_REQUIRED,
   IMPORT_QUANTITY_INVALID,
@@ -65,28 +66,18 @@ import {
   readOrderWorkbook,
   UnsupportedOrderWorkbookError,
 } from "@/lib/read-order-workbook";
+import { formatAttachmentSize } from "@/lib/order-display";
 import { isThicknessOption } from "@/lib/order-options";
 import { toast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
 
 const MAX_IMPORT_FILE_SIZE_BYTES = 5 * 1024 * 1024;
 const MULTIPART_UPLOAD_THRESHOLD_BYTES = 5 * 1024 * 1024;
-const attachmentSizeFormatter = new Intl.NumberFormat("en", {
-  maximumFractionDigits: 2,
-});
 
 type AttachmentUpload =
   | { status: "uploading"; percentage: number }
   | { status: "uploaded"; attachment: OrderAttachmentDraft }
   | { status: "failed" };
-
-function formatAttachmentSize(bytes: number) {
-  if (bytes < 1_000) return `${bytes} B`;
-  if (bytes < 1_000_000) {
-    return `${attachmentSizeFormatter.format(bytes / 1_000)} KB`;
-  }
-  return `${attachmentSizeFormatter.format(bytes / 1_000_000)} MB`;
-}
 
 export function CreateOrderForm({ userId }: { userId: number }) {
   const [items, setItems] = useState<DraftListItem[]>([]);
